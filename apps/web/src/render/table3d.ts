@@ -1,10 +1,10 @@
 /** Malha da mesa construída a partir da mesma geometria usada nos contatos físicos. */
 import * as THREE from 'three';
-import { tableGeo, type TableSpec } from '@krsk/physics';
-import { Builder, GFX, boxUV, std } from './build.ts';
-import { cloth, tex, wood } from './tex.ts';
+import { rng, tableGeo, type TableSpec } from '@krsk/physics';
+import { Builder, GFX, boxUV, std, type V3 } from './build.ts';
+import { canvas, cloth, label, tex, wood } from './tex.ts';
 
-export interface TableStyle { cloth: string; woodDark: string; woodLight: string; metal: string; metalRough: number; legs: 'torneado' | 'laje' | 'torneio' }
+export interface TableStyle { cloth: string; woodDark: string; woodLight: string; metal: string; metalRough: number; legs: 'torneado' | 'laje' | 'torneio' | 'caixa'; /** Madeira da saia e dos pés, quando difere da tabela. */ base?: [string, string]; /** Preço da ficha colado na saia. */ tag?: string; /** Pano com fiapos e riscos de giz. */ worn?: boolean }
 const D = 0.05; // profundidade da borracha até a madeira
 
 export class Table3D {
@@ -16,6 +16,7 @@ export class Table3D {
     const ct = cloth(st.cloth), wd = wood(st.woodDark, st.woodLight, 3);
     const cm = { map: tex(ct.map, [5, 5]), normalMap: tex(ct.normal, [5, 5], false), normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.95 }, clothM = GFX.sheen ? new THREE.MeshPhysicalMaterial({ ...cm, sheen: 0.18, sheenRoughness: 0.5, sheenColor: new THREE.Color(st.cloth).lerp(new THREE.Color('#fff'), 0.35) }) : std(cm);
     const woodM = std({ map: tex(wd.map, [1, 3]), normalMap: tex(wd.normal, [1, 3], false), normalScale: new THREE.Vector2(0.25, 0.25), roughness: 0.32 });
+    const bw = st.base && wood(...st.base, 6), baseM = bw ? std({ map: tex(bw.map, [1, 1]), roughness: 0.45 }) : woodM;
     const metal = std({ color: st.metal, roughness: st.metalRough, metalness: 0.9 }), dark = std({ color: '#0d0b0a', roughness: 0.9, side: THREE.DoubleSide }), leather = std({ color: '#241812', roughness: 0.6, side: THREE.DoubleSide }), pearl = std({ color: '#efe8d6', roughness: 0.25 });
 
     // Pano com os furos reais
@@ -78,15 +79,20 @@ export class Table3D {
     for (const sz of [-1, 1]) for (let i = 0; i < 6; i++) b.cyl(metal, 0.009, 0.009, 0.004, [-L + 0.25 + (i * (spec.length - 0.5)) / 5, H - 0.015, sz * (W + RW + 0.001)], [Math.PI / 2, 0, 0], 12);
     // saia, base e pés
     const ox = L + RW, oz = W + RW;
-    for (const sz of [-1, 1]) b.box(woodM, [ox * 2 - 0.02, 0.17, 0.04], [0, H - 0.115, sz * (oz - 0.02)], [0, 0, 0], 0.006);
-    for (const sx of [-1, 1]) b.box(woodM, [0.04, 0.17, oz * 2 - 0.02], [sx * (ox - 0.02), H - 0.115, 0], [0, 0, 0], 0.006);
+    for (const sz of [-1, 1]) b.box(baseM, [ox * 2 - 0.02, 0.17, 0.04], [0, H - 0.115, sz * (oz - 0.02)], [0, 0, 0], 0.006);
+    for (const sx of [-1, 1]) b.box(baseM, [0.04, 0.17, oz * 2 - 0.02], [sx * (ox - 0.02), H - 0.115, 0], [0, 0, 0], 0.006);
     b.box(dark, [ox * 2 - 0.08, 0.02, oz * 2 - 0.08], [0, H - 0.2, 0]);
-    const lx = L * 0.74, lz = W * 0.62, lh = H - 0.2;
+    const cx = st.legs === 'caixa', lx = cx ? ox - 0.15 : L * 0.74, lz = cx ? oz - 0.15 : W * 0.62, lh = H - 0.2;
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      if (st.legs === 'laje') { b.box(woodM, [0.16, lh, 0.16], [sx * lx, lh / 2, sz * lz], [0, 0, 0], 0.008); b.box(metal, [0.175, 0.03, 0.175], [sx * lx, 0.016, sz * lz], [0, 0, 0], 0.005); }
-      else { const f = st.legs === 'torneio' ? 1.15 : 1; b.lathe(woodM, [[0, 0], [0.075, 0], [0.082, 0.02], [0.07, 0.05], [0.05, 0.075], [0.062, 0.11], [0.085, 0.2], [0.09, 0.3], [0.07, 0.38], [0.055, 0.43], [0.075, 0.45], [0.08, 0.47], [0.08, lh], [0, lh]].map(([r, y]) => [r * f, y]) as [number, number][], [sx * lx, 0, sz * lz], 28); }
+      if (cx) { // pé-caixão das mesas de bar, com almofada, losango e parafusos à mostra
+        b.box(baseM, [0.25, lh - 0.05 + 0.1, 0.25], [sx * lx, (lh + 0.1 + 0.05) / 2, sz * lz], [0, 0, 0], 0.006); b.cyl(dark, 0.045, 0.06, 0.05, [sx * lx, 0.025, sz * lz], [0, 0, 0], 16);
+        for (const [dx, dz] of [[sx, 0], [0, sz]]) { const at = (u: number, y: number, o: number): V3 => [sx * lx + dx * (0.125 + o) + (dx ? 0 : u), y, sz * lz + dz * (0.125 + o) + (dz ? 0 : u)], ry = dx ? Math.PI / 2 : 0; for (const u of [-0.115, 0.115]) b.box(baseM, [0.022, lh - 0.06, 0.02], at(u, lh / 2 + 0.02, 0.008), [0, ry, 0], 0.004); b.add(baseM, new THREE.CylinderGeometry(0.062, 0.075, 0.018, 4), at(0, lh * 0.42, 0.006), dx ? [0, 0, -dx * Math.PI / 2] : [dz * Math.PI / 2, 0, 0], dx ? [1, 1, 0.55] : [0.55, 1, 1]); for (const y of [lh * 0.7, lh * 0.88]) b.add(metal, new THREE.SphereGeometry(0.009, 10, 6), at(0, y, 0.002)); }
+      } else if (st.legs === 'laje') { b.box(baseM, [0.16, lh, 0.16], [sx * lx, lh / 2, sz * lz], [0, 0, 0], 0.008); b.box(metal, [0.175, 0.03, 0.175], [sx * lx, 0.016, sz * lz], [0, 0, 0], 0.005); }
+      else { const f = st.legs === 'torneio' ? 1.15 : 1; b.lathe(baseM, [[0, 0], [0.075, 0], [0.082, 0.02], [0.07, 0.05], [0.05, 0.075], [0.062, 0.11], [0.085, 0.2], [0.09, 0.3], [0.07, 0.38], [0.055, 0.43], [0.075, 0.45], [0.08, 0.47], [0.08, lh], [0, lh]].map(([r, y]) => [r * f, y]) as [number, number][], [sx * lx, 0, sz * lz], 28); }
     }
-    b.box(woodM, [lx * 2, 0.09, 0.07], [0, lh * 0.35, 0], [0, 0, 0], 0.01); for (const sx of [-1, 1]) b.box(woodM, [0.07, 0.09, lz * 2], [sx * lx, lh * 0.35, 0], [0, 0, 0], 0.01);
+    if (!cx) b.box(baseM, [lx * 2, 0.09, 0.07], [0, lh * 0.35, 0], [0, 0, 0], 0.01); if (!cx) for (const sx of [-1, 1]) b.box(baseM, [0.07, 0.09, lz * 2], [sx * lx, lh * 0.35, 0], [0, 0, 0], 0.01);
+    if (st.tag) { const t = std({ map: tex(label(256, 128, '#e9e7df', (c) => { c.fillStyle = '#17181c'; c.textAlign = 'center'; c.font = '600 22px "Barlow Semi Condensed", sans-serif'; c.fillText('VALOR DA FICHA', 128, 34); c.font = '64px Bevan, serif'; c.fillText(st.tag!, 128, 98, 236); }), null), roughness: 0.7 }), pg = new THREE.PlaneGeometry(0.2, 0.1); b.add(t, pg, [-0.55, H - 0.115, -oz - 0.0015], [0, Math.PI, 0]); b.add(t, pg, [ox + 0.0015, H - 0.115, 0.1], [0, Math.PI / 2, 0]); }
+    if (st.worn) { const q = rng(77), t = tex(canvas(1024, 512, (c) => { for (let k = 0; k < 420; k++) { c.fillStyle = `rgba(255,250,240,${0.12 + q() * 0.4})`; c.beginPath(); c.arc(60 + q() * 904, 40 + q() * 432, 0.6 + q() * 1.1, 0, 7); c.fill(); } for (let k = 0; k < 26; k++) { c.strokeStyle = `rgba(255,250,240,${0.05 + q() * 0.12})`; c.lineWidth = 1 + q() * 2; const x = 80 + q() * 860, y = 60 + q() * 390, a = q() * 6.3; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + Math.cos(a) * 22, y + Math.sin(a) * 22, x + Math.cos(a + 0.5) * 46, y + Math.sin(a + 0.5) * 46); c.stroke(); } }), null); b.add(std({ map: t, transparent: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, depthWrite: false }), new THREE.PlaneGeometry(spec.length - 0.1, spec.width - 0.1), [0, H + 0.0004, 0], [-Math.PI / 2, 0, 0]); }
     // calha de retorno visível no lado do espectador
     const tz = oz + 0.075, tw = 16 * spec.ballRadius * 2 + 0.05; this.tray = new THREE.Vector3(-tw / 2 + 0.03 + spec.ballRadius, H - 0.17 + spec.ballRadius + 0.012, tz);
     b.box(woodM, [tw, 0.012, 0.09], [0, H - 0.17, tz], [0, 0, 0], 0.003); b.box(woodM, [tw, 0.05, 0.012], [0, H - 0.15, tz + 0.045], [0, 0, 0], 0.004); for (const s of [-1, 1]) b.box(woodM, [0.014, 0.05, 0.095], [s * tw / 2, H - 0.15, tz], [0, 0, 0], 0.004);

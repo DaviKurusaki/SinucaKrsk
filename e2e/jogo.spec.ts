@@ -101,3 +101,9 @@ test('criação do personagem: o corpo aparece e o espelho reflete', async ({ pa
   await page.goto('/?diag=1'); await page.waitForFunction(() => (window as Sk).__sk && !document.getElementById('load')); await page.getByRole('button', { name: 'Personagem', exact: true }).click(); await page.getByRole('button', { name: 'No espelho' }).click();
   await expect.poll(() => page.evaluate(() => { const a = (window as Sk).__sk.app; return { corpo: a.self.av.meshes.every((m: Sk) => m.visible), espelho: a.world.mirror.userData.r?.visible ?? null }; }), { message: 'corpo e espelho visíveis' }).toEqual({ corpo: true, espelho: true });
 });
+
+test('Parts Seals e Zumm: montam nas duas mesas, com lugares e geladeira alcançáveis', async ({ page }) => {
+  const errs: string[] = []; page.on('pageerror', (e) => errs.push(String(e))); await page.goto('/?diag=1&gfx=diag'); await page.waitForFunction(() => (window as Sk).__sk && !document.getElementById('load'));
+  const r = await page.evaluate(() => { const a = (window as Sk).__sk.app, out: Sk[] = []; for (const id of [3, 4]) for (const t of ['pool9', 'snooker12']) { a.world.load(id, t); const R = a.world.room, hit = (x: number, z: number) => R.boxes.some((b: Sk) => x > b.x0 - 0.2 && x < b.x1 + 0.2 && z > b.z0 - 0.2 && z < b.z1 + 0.2), F = R.fridge.stand; out.push({ nome: R.name, pano: R.table.cloth, livre: !hit(F.x, F.z), bancos: R.seats.length }); } return out; });
+  expect(r.map((q) => q.nome)).toEqual(['Parts Seals', 'Parts Seals', 'Zumm', 'Zumm']); for (const q of r) { expect(q.livre).toBe(true); expect(q.bancos).toBeGreaterThan(4); } expect(errs).toEqual([]);
+});

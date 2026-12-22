@@ -57,7 +57,7 @@ export class App {
   }
   private kept: Avatar[] = [];
   applySettings() { const s = db.set, r = document.documentElement; r.style.setProperty('--s', String(s.scale)); r.classList.toggle('hc', s.contrast); sound.volumes(); if (this.self) this.self.av.lefty = s.lefty; }
-  preview(room: number, table: TableId) { if (this.session) return; this.world.load(room, table); this.world.setBalls(MODULES[table === 'snooker12' ? 'snooker6' : 'bola8'].rack(7)); this.ambience(); }
+  preview(room: number, table: TableId) { if (this.session) return; if (this.world.room?.id !== room) this.roomAt = this.t; this.world.load(room, table); this.world.setBalls(MODULES[table === 'snooker12' ? 'snooker6' : 'bola8'].rack(7)); this.ambience(); }
 
   // ---------------- sessões ----------------
   private hooks(): Hooks {
@@ -213,7 +213,7 @@ export class App {
   private edLook = V(0, 1, 0);
 
   // ---------------- quadro ----------------
-  private botRub = 0;
+  private botRub = 0; /** Quando este salão apareceu no menu: a fachada abre a visita. */ private roomAt = 0;
   private botWalk(s: LocalSession, dt: number) { const a = this.world.actors.get(1); if (!a) return; const b = s.botShot, g = s.m.g; if (b && s.botChalk && !s.fast) { s.botChalk = false; a.path = []; a.inp.aim = null; this.botRub = ACTS.giz.dur; b.t += ACTS.giz.dur; } if (this.botRub > 0) { this.botRub -= dt; a.inp.gesture = this.botRub > 0 ? 'giz' : undefined; a.inp.speed = 0; if (this.botRub > 0 && b) return; a.inp.gesture = undefined; this.botRub = 0; } if (b && !b.move.decision && !a.path.length && !a.inp.aim && !(b as { seen?: boolean }).seen) { (b as { seen?: boolean }).seen = true; const c = b.move.place ?? g.balls[0], st = stance(s.spec, { x: c.x, z: c.z, dir: b.move.intent!.dir }, false); a.path = this.world.route(a.inp.pos, st.hips); b.t = s.fast ? 0.1 : this.world.pathLen(a.inp.pos, a.path) / 1.65 + 1.9; if (s.fast) { a.path = []; a.inp.pos.copy(st.hips); } } if (b && (b as { seen?: boolean }).seen && !a.path.length && !a.strike && b.move.intent) { const c = b.move.place ?? g.balls[0], i = b.move.intent; a.inp.aim ??= this.world.aimOf({ x: c.x, z: c.z, dir: i.dir, elev: 0.03, pull: 0.05, ox: i.ox, oy: i.oy, rest: false }); a.inp.aim.pull = 0.05 + 0.055 * (1 + Math.sin(this.t * 4.2)); this.world.standAt(a); } if (!b && !a.strike && s.myTurn && !a.path.length) { a.inp.aim = null; const sp = SPOTS[1], h2 = SPOTS[2], far = Math.hypot(sp[0] - this.player.pos.x, sp[1] - this.player.pos.z) > 1.6 ? sp : h2; if (Math.hypot(a.inp.pos.x - far[0], a.inp.pos.z - far[1]) > 0.3) a.path = this.world.route(a.inp.pos, V(far[0], 0, far[1])); else a.inp.yaw += (Math.atan2(-a.inp.pos.x, -a.inp.pos.z) - a.inp.yaw) * 0.05; } }
   private frame(now: number) {
     requestAnimationFrame((t) => this.frame(t)); const raw = now - this.last; this.last = now; if (!this.ready || this.frozen) return; this.world.eng.frame(raw); const diag = this.world.eng.quality === 'diagnostico', draw = !diag || now - this.drawn > 1500; if (draw) this.drawn = now; this.tick(Math.min(diag ? 0.5 : 0.1, raw / 1000), draw); }
@@ -223,7 +223,9 @@ export class App {
     this.t += dt; const w = this.world, s = this.session; const paused = s?.kind === 'local' && ['pause', 'settings', 'rules', 'lab'].includes(this.sc.name);
     if (s?.m && !paused) { s.update(dt); if (this.shown) w.showPlay(s.play, dt); } if (this.parked) this.parked.update(dt);
     if (this.mode === 'replay') { this.rp.update(dt); w.showPlay(this.rp, dt); this.replayCam(); }
-    if (this.mode === 'menu') { const a = this.t * 0.05 + 2.4, c = w.eng.cam, off = innerWidth > 820 ? 0.55 : 0; c.position.set(Math.cos(a) * 2.25, 1.42 + Math.sin(this.t * 0.11) * 0.1, Math.sin(a) * 1.75); c.lookAt(-Math.sin(a) * off, w.H - 0.05, Math.cos(a) * off); if (c.fov !== 50) { c.fov = 50; c.updateProjectionMatrix(); } }
+    const fa = w.room.facade; if (fa) fa.g.visible = this.mode === 'menu' && this.t - this.roomAt < 7;
+    if (fa?.g.visible) { const c = w.eng.cam, k = (this.t - this.roomAt) / 7; c.position.copy(fa.from).lerp(fa.to, k * k * 0.42); c.lookAt(fa.to); if (c.fov !== 50) { c.fov = 50; c.updateProjectionMatrix(); } }
+    else if (this.mode === 'menu') { const a = this.t * 0.05 + 2.4, c = w.eng.cam, off = innerWidth > 820 ? 0.55 : 0; c.position.set(Math.cos(a) * 2.25, 1.42 + Math.sin(this.t * 0.11) * 0.1, Math.sin(a) * 1.75); c.lookAt(-Math.sin(a) * off, w.H - 0.05, Math.cos(a) * off); if (c.fov !== 50) { c.fov = 50; c.updateProjectionMatrix(); } }
     if (this.mode === 'editor') this.editorView(dt);
     if (this.mode === 'jogo' && s?.m) {
       if (!paused) this.player.update(dt); if (this.drag >= 0) { const p = this.player.cloth(); if (p) { const m = w.balls.mesh.get(this.drag)!, L = s.spec; m.position.x = THREE.MathUtils.clamp(p.x, -L.length / 2 + L.ballRadius, L.length / 2 - L.ballRadius); m.position.z = THREE.MathUtils.clamp(p.z, -L.width / 2 + L.ballRadius, L.width / 2 - L.ballRadius); w.balls.sync(); } }

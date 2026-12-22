@@ -77,7 +77,7 @@ export const vPose = obj({
 export type Pose = ReturnType<typeof vPose>;
 
 export const vSettings = obj({
-  mode: one(...ONLINE_MODES), bestOf: one(1, 3, 5), callAll: bool, shotClock: one(0, 30, 45, 60, 90), assist: bool, isPublic: bool, password: str(32), room: one(0, 1, 2, 3), maxSpec: int(0, 8),
+  mode: one(...ONLINE_MODES), bestOf: one(1, 3, 5), callAll: bool, shotClock: one(0, 30, 45, 60, 90), assist: bool, isPublic: bool, password: str(32), room: one(0, 1, 2, 3, 4), maxSpec: int(0, 8),
 });
 export type RoomSettings = { mode: Mode; bestOf: 1 | 3 | 5; callAll: boolean; shotClock: number; assist: boolean; isPublic: boolean; password: string; room: number; maxSpec: number };
 

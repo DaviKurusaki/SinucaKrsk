@@ -3,7 +3,7 @@
 Sinuca em primeira pessoa no navegador. Você anda pelo salão, vê o corpo do adversário mirar, joga com amigos por link, contra o bot, a dois no mesmo PC ou sozinho no treino.
 
 **Modalidades:** Bola 8, Bola 9, Bola 10, Par ou Ímpar de boteco, Snooker de seis vermelhas, Duplas 2×2, Contra o relógio, Arcade com poderes, Treino livre e Laboratório.
-**Salões:** Última Ficha, Cobertura 019 e Clube Meia-Noite.
+**Salões:** Última Ficha, Cobertura 019, Clube Meia-Noite, Parts Seals e Zumm. Os dois últimos foram refeitos a partir de fotos dos lugares reais.
 
 ## Jogar no seu PC
 

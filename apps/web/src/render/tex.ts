@@ -54,6 +54,16 @@ export function plaster(base: string, stain: string, amt = 0.5, seed = 4) {
   const n = 512, a = noiseField(n, 3, 6, seed), b = noiseField(n, 30, 3, seed + 3), p = hex(base), q = hex(stain);
   return { map: pixels(n, (i) => { const t = Math.max(0, Math.min(1, (a[i] - 0.45) * 2.4 * amt + (b[i] - 0.5) * 0.25)); return mix(p, q, t); }), normal: normalFrom(b, n, 0.8) };
 }
+/** Alvenaria aparente: blocos pintados descascando ou tijolo baiano com ranhuras. */
+export function masonry(o: { cols: number; rows: number; base: string; tone: string; joint: string; stain: string; wear: number; rib?: boolean; seed?: number }) {
+  const n = 1024, sd = o.seed ?? 41, a = noiseField(n, 4, 6, sd), g = noiseField(n, 50, 3, sd + 2), h = new Float32Array(n * n), B = hex(o.base), T = hex(o.tone), J = hex(o.joint), S = hex(o.stain), bw = n / o.cols, bh = n / o.rows, r = rng(sd + 9), tone = Float32Array.from({ length: o.cols * o.rows }, r);
+  const map = pixels(n, (i, x, y) => {
+    const row = Math.min(o.rows - 1, Math.floor(y / bh)), xx = (x + (row % 2 ? bw / 2 : 0)) % n, col = Math.min(o.cols - 1, Math.floor(xx / bw)), ex = Math.min(xx % bw, bw - (xx % bw)), ey = Math.min(y % bh, bh - (y % bh)), e = Math.min(ex, ey), jw = 3 + (g[i] - 0.5) * 4, inJ = e < jw;
+    const rib = o.rib && !inJ ? 0.82 + 0.18 * Math.min(1, Math.abs(Math.sin(((y % bh) / bh) * Math.PI * 5)) * 2.2) : 1; h[i] = inJ ? 0.1 : 0.75 * rib + g[i] * 0.25;
+    let c = inJ ? J : mix(B, T, tone[row * o.cols + col]); const w = Math.max(0, Math.min(1, (a[i] - 0.56) * 9 + (g[i] - 0.5) * 2.4)); c = mix(c, S, w * o.wear); const k = rib * (0.93 + g[i] * 0.14); return [c[0] * k, c[1] * k, c[2] * k];
+  });
+  return { map, normal: normalFrom(h, n, 1.6) };
+}
 /** Ladrilho hidráulico gasto: um módulo com quatro peças. */
 export function hydraulic() {
   const n = 1024, w = noiseField(n, 4, 5, 8), sc = noiseField(n, 60, 2, 9), h = new Float32Array(n * n).fill(1);
