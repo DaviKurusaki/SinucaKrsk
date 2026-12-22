@@ -4,7 +4,7 @@ const TK = 'sinucakrsk-sessao';
 /** Precedência: ?ws= (só em localhost) > ajuste manual > config.json publicado > VITE_WS_URL > localhost em desenvolvimento. */
 export function checkWs(u: unknown): string | null {
   if (typeof u !== 'string' || !u.trim()) return null;
-  try { const p = new URL(u.trim()); const loc = ['localhost', '127.0.0.1'].includes(p.hostname); if (p.protocol !== 'wss:' && !(p.protocol === 'ws:' && loc)) return null; if (p.username || p.password) return null; if (p.pathname === '/') p.pathname = '/ws'; return p.toString(); } catch { return null; }
+  try { const p = new URL(u.trim().replace(/^https:/i, 'wss:')); const loc = ['localhost', '127.0.0.1'].includes(p.hostname); if (p.protocol !== 'wss:' && !(p.protocol === 'ws:' && loc)) return null; if (p.username || p.password) return null; if (p.pathname === '/') p.pathname = '/ws'; return p.toString(); } catch { return null; }
 }
 export async function serverUrl(manual: string): Promise<string | null> {
   const loc = ['localhost', '127.0.0.1'].includes(location.hostname), q = loc ? checkWs(new URLSearchParams(location.search).get('ws')) : null;
