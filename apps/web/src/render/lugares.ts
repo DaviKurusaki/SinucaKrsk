@@ -71,10 +71,6 @@ export function partsSeals(k: Kit): Room {
   // treliças: uma encostada no muro, duas na divisa com a oficina
   truss(b, rust, [-1.75, 0, -4.2], H + 0.8, 0.42, 'y'); solid(-1.75, -4.2, 0.55, 0.3); for (const x of [-3.0, 2.6]) { truss(b, rust, [x, 0, 4.25], 4.4, 0.42, 'y'); b.box(steel, [0.05, 0.16, 0.05], [x + 0.2, 1.7, 4.12]); }
   const top = 4.4; truss(b, rust, [-9, top, 4.25], 16, 0.5, 'x');
-  // bandeirinhas de festa junina
-  const flags = ['#e8c81f', '#2f8f4e', '#c9302c', '#2a63b0', '#e07a2f'].map((c) => std({ color: c, side: THREE.DoubleSide, roughness: 0.9 })), fs = new THREE.Shape([new THREE.Vector2(-0.09, 0), new THREE.Vector2(0.09, 0), new THREE.Vector2(0.09, -0.24), new THREE.Vector2(0, -0.16), new THREE.Vector2(-0.09, -0.24)]), fg = new THREE.ShapeGeometry(fs);
-  const string = (a: THREE.Vector3, c: THREE.Vector3, sag: number) => { const n = Math.floor(a.distanceTo(c) / 0.27), yaw = -Math.atan2(c.z - a.z, c.x - a.x), pt = (t: number) => a.clone().lerp(c, t).setY(a.y + (c.y - a.y) * t - sag * 4 * t * (1 - t)); b.add(pvc, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 14 }, (_, i) => pt(i / 13))), 26, 0.003, 4), [0, 0, 0]); for (let i = 1; i < n; i++) { const p = pt(i / n); b.add(flags[(i * 3) % 5], fg, [p.x, p.y, p.z], [(r() - 0.5) * 0.5, yaw, 0]); } };
-  string(V(-5.3, 3.5, -4.2), V(5.3, 3.5, -4.0), 0.45); string(V(-5.3, 3.6, -1.4), V(2.6, 4.2, 4.2), 0.55); string(V(-3.0, 4.2, 4.2), V(5.3, 3.5, -1.6), 0.55);
 
   // ---- a oficina ao fundo, na sombra
   const wallFar = (w: number, p: V3, yaw: number) => put(g, wallGeo(w, 5), grey, p, yaw); wallFar(22, [-2, 2.5, D], Math.PI); wallFar(12, [-13, 2.5, 7], Math.PI / 2); wallFar(8, [9, 2.5, 8], -Math.PI / 2); wallFar(4, [7.3, 2.5, 4.7], Math.PI);
