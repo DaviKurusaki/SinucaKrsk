@@ -104,6 +104,53 @@ test('criação do personagem: o corpo aparece e o espelho reflete', async ({ pa
 
 test('Parts Seals e Zumm: montam nas duas mesas, com lugares e geladeira alcançáveis', async ({ page }) => {
   const errs: string[] = []; page.on('pageerror', (e) => errs.push(String(e))); await page.goto('/?diag=1&gfx=diag'); await page.waitForFunction(() => (window as Sk).__sk && !document.getElementById('load'));
-  const r = await page.evaluate(() => { const a = (window as Sk).__sk.app, out: Sk[] = []; for (const id of [3, 4]) for (const t of ['pool9', 'snooker12']) { a.world.load(id, t); const R = a.world.room, hit = (x: number, z: number) => R.boxes.some((b: Sk) => x > b.x0 - 0.2 && x < b.x1 + 0.2 && z > b.z0 - 0.2 && z < b.z1 + 0.2), F = R.fridge.stand; out.push({ nome: R.name, pano: R.table.cloth, livre: !hit(F.x, F.z), bancos: R.seats.length }); } return out; });
-  expect(r.map((q) => q.nome)).toEqual(['Parts Seals', 'Parts Seals', 'Zumm', 'Zumm']); for (const q of r) { expect(q.livre).toBe(true); expect(q.bancos).toBeGreaterThan(4); } expect(errs).toEqual([]);
+  const r = await page.evaluate(() => { const a = (window as Sk).__sk.app, out: Sk[] = []; for (const id of [3, 4]) for (const t of ['pool9', 'snooker12']) { a.world.load(id, t); const R = a.world.room, hit = (x: number, z: number) => R.boxes.some((b: Sk) => x > b.x0 - 0.2 && x < b.x1 + 0.2 && z > b.z0 - 0.2 && z < b.z1 + 0.2), F = R.fridge.stand; out.push({ nome: R.name, pano: R.table.cloth, livre: !hit(F.x, F.z) && (!R.snack || !hit(R.snack.stand.x, R.snack.stand.z)), petisco: !!R.snack, bancos: R.seats.length }); } return out; });
+  expect(r.map((q) => q.nome)).toEqual(['Parts Seals', 'Parts Seals', 'Zumm', 'Zumm']); for (const q of r) { expect(q.livre).toBe(true); expect(q.petisco).toBe(true); expect(q.bancos).toBeGreaterThanOrEqual(q.nome === 'Zumm' ? 5 : 2); } expect(errs).toEqual([]);
+});
+
+test('Parts Seals: acender, assar, virar e comer; petisco e talco', async ({ page }) => {
+  const errs: string[] = []; page.on('pageerror', (e) => errs.push(String(e))); await noLock(page); await page.goto('/?diag=1&gfx=diag'); await page.waitForFunction(() => (window as Sk).__sk && !document.getElementById('load'));
+  const r = await page.evaluate(() => {
+    const k = (window as Sk).__sk, a = k.app; k.freeze(true); a.world.load(3, a.world.tableId); a.startSolo('treino'); k.step(0.3, false); const R = a.world.room, p = a.player, seen: Sk[] = [];
+    const use = (t: Sk, s: Sk) => { p.pos.set(s.x, 0, s.z); p.vel.set(0, 0, 0); p.yaw = Math.atan2(t.x - s.x, t.z - s.z); p.pitch = Math.atan2(t.y - 1.6, Math.hypot(t.x - s.x, t.z - s.z)); k.step(0.5, false); const n = a.near(); seen.push(n?.t ?? null); n?.f(); };
+    a.self.alc = 4; a.self.talc = 0.1; use(R.grill.pos, R.grill.stand); k.step(3, false); use(R.grill.pos, R.grill.stand); k.step(20, false); use(R.grill.pos, R.grill.stand); k.step(24, false); const antes = a.self.alc; use(R.grill.pos, R.grill.stand); k.step(6, false); const espeto = antes - a.self.alc;
+    const meio = a.self.alc; use(R.snack.pos, R.snack.stand); k.step(4, false); const petisco = meio - a.self.alc; a.party.talc(); k.step(4, false); return { seen, espeto, petisco, talc: a.self.talc, carne: R.grill.meat.filter(Boolean).length, livre: !p.act, lisas: a.world.room.smooth };
+  });
+  expect(r.seen).toEqual(['Acender a churrasqueira', 'Pôr espetinhos na brasa', 'Virar os espetinhos', 'Pegar um espetinho', 'Comer um petisco']); expect(r.espeto).toBeGreaterThan(0.9); expect(r.petisco).toBeGreaterThan(0.45); expect(r).toMatchObject({ talc: 1, carne: 3, livre: true, lisas: true }); expect(errs).toEqual([]);
+});
+
+test('cerveja demais balança a mira, talco e petisco ajudam, e o ajuste desliga', async ({ page }) => {
+  await noLock(page); await page.goto('/?diag=1&gfx=diag'); await page.waitForFunction(() => (window as Sk).__sk && !document.getElementById('load'));
+  const r = await page.evaluate(() => {
+    const k = (window as Sk).__sk, a = k.app; k.freeze(true); a.startSolo('treino'); k.step(0.3, false); a.player.toggleAim(); k.step(2, false);
+    const swing = (alc: number, talc: number) => { let lo = 9, hi = -9; a.self.alc = alc; a.self.talc = talc; k.step(0.1, false); for (let i = 0; i < 80; i++) { a.self.alc = alc; k.step(0.1, false); lo = Math.min(lo, a.player.aim.dir); hi = Math.max(hi, a.player.aim.dir); } return hi - lo; };
+    return { body: a.player.state, uma: swing(1, 1), cinco: swing(5, 0.1), talco: swing(5, 1) };
+  });
+  expect(r.body).toBe('mirando'); expect(r.uma).toBeLessThan(1e-6); expect(r.cinco).toBeGreaterThan(0.01); expect(r.cinco).toBeLessThan(0.05); expect(r.talco).toBeLessThan(r.cinco * 0.85);
+  await run(page, `__sk.app.sc.settings()`); await page.getByLabel('Cerveja demais faz a mira balançar').uncheck(); expect(await page.evaluate(() => { const k = (window as Sk).__sk; k.app.self.alc = 5; k.step(0.2, false); return k.app.player.drunk; })).toBe(0);
+  await page.getByRole('tab', { name: 'Imagem' }).click(); await page.locator('select').filter({ hasText: 'Todas lisas' }).selectOption({ label: 'Todas lisas, à brasileira' }); expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sinucakrsk')!).set)).toMatchObject({ balls: 'lisas', tipsy: false }); expect((await st(page)).m.g.balls.length).toBe(16);
+});
+
+test('bot com cerveja: busca na geladeira sem atravessar nada e brinda, nos cinco salões', async ({ page }) => {
+  await noLock(page); await page.goto('/?diag=1&gfx=diag'); await page.waitForFunction(() => (window as Sk).__sk && !document.getElementById('load'));
+  const r = await page.evaluate(() => {
+    const k = (window as Sk).__sk, a = k.app, out: Sk[] = []; k.freeze(true);
+    for (let id = 0; id < 5; id++) {
+      a.sc.cfg.room = id; for (let i = 0; i < 40; i++) { a.startLocal(true); if (a.session.myTurn) break; } a.sc.close(); k.step(0.2, false); const b = a.world.actors.get(1), bx = a.world.room.boxes; a.player.pos.set(-0.3, 0, 2.4); b.beer = { w: 'mao', f: 0, x: 0, z: 0 }; let dentro = 0, pegou = false;
+      for (let t = 0; t < 400 && !pegou; t++) { k.step(0.05, false); const q = b.inp.pos; if (bx.some((c: Sk) => q.x > c.x0 + 0.03 && q.x < c.x1 - 0.03 && q.z > c.z0 + 0.03 && q.z < c.z1 - 0.03)) dentro++; pegou = b.beer.f === 1; }
+      k.step(6, false); a.self.beer = { w: 'mao', f: 1, x: 0, z: 0 }; const q = b.inp.pos, y = b.inp.yaw + 1.2; a.player.pos.set(q.x + Math.sin(y), 0, q.z + Math.cos(y)); a.player.yaw = y + Math.PI; a.player.pitch = -0.05; k.step(0.2, false); const n = a.near(); n?.f(); k.step(0.8, false); const d = a.self.av.bottlePos.distanceTo(b.av.bottlePos); out.push({ id, dentro, pegou, brinde: !!n?.t.startsWith('Brindar'), perto: d < 0.2, bot: b.inp.gesture });
+    } return out;
+  });
+  expect(r).toEqual([0, 1, 2, 3, 4].map((id) => ({ id, dentro: 0, pegou: true, brinde: true, perto: true, bot: 'brindar' })));
+});
+
+test('online: brinde, dança e churrasqueira chegam ao outro, e a quem entra depois', async ({ browser }) => {
+  const { all, path } = await host(browser, 'Bola 8', 2); await ready(all); const [A, B] = all.map((o) => o.p);
+  for (const p of [A, B]) await run(p, `__sk.app.world.load(3,__sk.app.world.tableId)`);
+  await run(A, `(()=>{const a=__sk.app;a.world.room.grill.apply(0);a.world.room.grill.apply(1);a.party.ver=a.party.mine=1})()`); const lit = (p: Page) => p.evaluate(() => { const g = (window as Sk).__sk.app.world.room.grill; return !!g && g.lit && g.meat.every(Boolean); }); await expect.poll(() => lit(B), { message: 'B vê a brasa' }).toBe(true);
+  const C = await open(browser, 'C', path); await until(C.p, (s) => s.me >= 4, 'C é espectador'); await run(C.p, `__sk.app.world.load(3,__sk.app.world.tableId)`); await expect.poll(() => lit(C.p), { message: 'C, que chegou depois, também' }).toBe(true);
+  await run(A, `__sk.app.gesture('samba')`); await expect.poll(() => run(B, `__sk.app.world.actors.get(0).inp.gesture`)).toBe('samba'); await run(A, `__sk.app.player.gesture=undefined`);
+  const beer = `{w:'mao',f:1,x:0,z:0}`; await run(A, `(()=>{const a=__sk.app;a.self.beer=${beer};a.player.pos.set(-.55,0,2.6);a.player.yaw=Math.PI/2;a.player.pitch=-.05})()`); await run(B, `(()=>{const a=__sk.app;a.self.beer=${beer};a.player.pos.set(.55,0,2.6);a.player.yaw=-Math.PI/2;a.player.pitch=-.05})()`);
+  await expect.poll(() => run(A, `__sk.app.near()?.t??''`), { message: 'oferece o brinde' }).toMatch(/^Brindar com/); await run(A, `__sk.app.near().f()`); await expect.poll(() => run(B, `__sk.app.self.alc`), { message: 'B acompanhou e bebeu', timeout: 30000 }).toBeGreaterThan(0.1);
+  for (const o of [...all, C]) { expect(o.errs).toEqual([]); await o.c.close(); }
 });

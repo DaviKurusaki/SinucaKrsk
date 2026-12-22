@@ -9,8 +9,10 @@ Atualizado em 22/12/2026.
 - **Corpo e mira:** andar, agachar, sentar, espelho, mira em primeira pessoa, mão de apoio no pano ou na madeira, descanso mecânico, canhoto, gestos
 - **Giz:** quatro cores, animação com o cubo girando na sola e pó; com giz não espana
 - **Cerveja:** pegar na geladeira com porta, beber, apoiar na tabela para poder mirar; visível para os outros jogadores
+- **Festa:** tontura leve, brinde, bot que bebe, petiscos nos cinco salões, churrasqueira que acende, assa e queima, talco, dez gestos novos (quatro danças); tudo visível no online (protocolo 3)
+- **Bolas lisas** brasileiras por salão ou por escolha nos Ajustes
 - **Personagem:** modelo próprio com esqueleto e dedos, editor com aleatório, desfazer e três conjuntos salvos
-- **Cinco salões**: três inventados e dois refeitos por fotos, Parts Seals (pátio, mesa vermelha) e Zumm (bar de neon, mesa azul, fachada no menu), placar de parede real, letreiro que reage à série, som espacial e música gerados por código
+- **Cinco salões**: três inventados e dois refeitos por fotos, Parts Seals (galpão inteiro pela planta: mesa vermelha sob telha azul, churrasqueira, Belina, ping-pong, fornos, serra, eixos) e Zumm (bar de neon, mesa azul, fachada no menu), placar de parede real, letreiro que reage à série, som espacial e música gerados por código
 - **Online:** salas por convite, código ou lista, senha, equipes, espectadores, chat, silenciar, expulsar, reconexão por 60 s, abandono, bot substituto
 - **Arcade, tacada da noite, "Eu faria melhor", replay em arquivo, desafios, laboratório por código, Desafio da Meia-Noite**
 - **Publicação:** Netlify, Vercel, Render, ZIP, CI e migração Supabase escritos. Nada foi publicado
@@ -19,8 +21,8 @@ Atualizado em 22/12/2026.
 
 | Prova | Onde | Resultado |
 |---|---|---|
-| Física, regras, bot, protocolo, servidor real | `npm test` | 81 testes passam |
-| Navegador contra o build final | `npm run test:e2e` | 13 testes passam |
+| Física, regras, bot, protocolo, servidor real | `npm test` | 82 testes passam |
+| Navegador contra o build final | `npm run test:e2e` | 17 testes passam |
 | Colisão frontal ideal | `tests/fisica.test.ts` | variação de energia abaixo de 1e-12 |
 | Puxada, parada, seguida | idem | branca para em −1,03 m, −0,09 m e +0,63 m (contato em −0,06 m) |
 | 800 tacadas ao acaso e 200 com bolas encostadas | idem | nenhuma bola escapa, nenhuma trava, sem ganho de energia |

@@ -91,15 +91,19 @@ export function planks(dark: string, light: string, rows = 6) {
 export function label(w: number, h: number, bg: string | null, fn: (c: CanvasRenderingContext2D) => void) { return canvas(w, h, (c) => { if (bg) { c.fillStyle = bg; c.fillRect(0, 0, w, h); } fn(c); }); }
 
 const SOLID: Record<number, string> = { 1: '#e8b31a', 2: '#1c3f9c', 3: '#c1201f', 4: '#4c2a77', 5: '#e0641c', 6: '#16633a', 7: '#6e1a1c', 8: '#121214' };
-export const ballColor = (n: number, snooker: boolean) => snooker ? (n === 0 ? '#efe9dc' : n <= 6 ? '#a5141a' : ['#dcb224', '#0f6b3f', '#5e3218', '#1d4fae', '#dd7f98', '#131316'][n - 7]) : n === 0 ? '#efe9dc' : SOLID[n > 8 ? n - 8 : n];
+/** Jogo brasileiro: as quinze de cor cheia. As de 9 a 15 são tons claros, para não se confundirem com as de 1 a 7. */
+const FULL: Record<number, string> = { 9: '#f3e08a', 10: '#5fa9e6', 11: '#ee8fa8', 12: '#a985d6', 13: '#f4b183', 14: '#8fcf7e', 15: '#a9876a' };
+export const ballStyle = { smooth: false };
+export const ballColor = (n: number, snooker: boolean) => (ballStyle.smooth && !snooker && FULL[n]) || baseColor(n, snooker);
+const baseColor = (n: number, snooker: boolean) => snooker ? (n === 0 ? '#efe9dc' : n <= 6 ? '#a5141a' : ['#dcb224', '#0f6b3f', '#5e3218', '#1d4fae', '#dd7f98', '#131316'][n - 7]) : n === 0 ? '#efe9dc' : SOLID[n > 8 ? n - 8 : n];
 /** Textura equirretangular: faixa e números presos à esfera. */
 export function ballTex(n: number, snooker: boolean) {
   const W = 1024, H = 512, ivory = '#efe9dc', col = ballColor(n, snooker);
   return canvas(W, H, (c) => {
-    c.fillStyle = n > 8 && !snooker ? ivory : col; c.fillRect(0, 0, W, H);
+    c.fillStyle = n > 8 && !snooker && !ballStyle.smooth ? ivory : col; c.fillRect(0, 0, W, H);
     if (snooker) return;
     if (n === 0) { c.fillStyle = '#b5241f'; for (const [x, y] of [[0.25, 0.5], [0.75, 0.5], [0, 0.5], [0.5, 0.5]]) for (const q of [x, x + 1]) { c.beginPath(); c.arc(q * W, y * H, 11, 0, 7); c.fill(); } c.beginPath(); c.rect(0, 0, W, 10); c.rect(0, H - 10, W, 10); c.fill(); return; }
-    if (n > 8) { c.fillStyle = col; c.fillRect(0, H * 0.235, W, H * 0.53); }
+    if (n > 8 && !ballStyle.smooth) { c.fillStyle = col; c.fillRect(0, H * 0.235, W, H * 0.53); }
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 74px "Barlow Semi Condensed", sans-serif';
     for (const x of [W * 0.25, W * 0.75]) { c.fillStyle = ivory; c.beginPath(); c.arc(x, H / 2, 58, 0, 7); c.fill(); c.fillStyle = '#17161a'; c.fillText(String(n), x, H / 2 + 5); if (n === 6 || n === 9) c.fillRect(x - 17, H / 2 + 33, 34, 5); }
   });

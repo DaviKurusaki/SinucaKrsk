@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import { DEFAULT_LOOK, PROTOCOL, parseLook, decodeScenario, encodeClient, encodeScenario, parseClient, parseReplay, type RoomSettings, type ServerMsg } from '@krsk/protocol';
+import { DEFAULT_LOOK, GESTURES, PROTOCOL, parseLook, decodeScenario, encodeClient, encodeScenario, parseClient, parseReplay, type RoomSettings, type ServerMsg } from '@krsk/protocol';
 import { createGame } from '@krsk/rules';
 import { startServer } from '../apps/server/src/server.ts';
 import { supabaseStore } from '../apps/server/src/store.ts';
@@ -47,6 +47,12 @@ describe('protocolo', () => {
     for (const d of [{ dir: null }, { force: 2 }, { ox: '1' }, { elev: -1 }, { rev: 1.5 }, { call: { ball: 99, pocket: 0 } }]) expect(parseClient(encodeClient('shot', { ...ok, ...d }))).toBeNull();
     expect(parseClient('{"t":"shot","d":{"dir":1e999}}')).toBeNull(); expect(parseClient('{"t":"__proto__"}')).toBeNull(); expect(parseClient('x'.repeat(9000))).toBeNull();
     expect(parseClient(encodeClient('pose', { p: { s: 'livre', x: 0, y: 0, z: 0, yaw: 0, pitch: 0, crouch: 0, sp: 0, final: [1] } }))).not.toHaveProperty('p.final');
+  });
+  it('pose: danças, petiscos, tontura e churrasqueira passam; fora do limite não', () => {
+    const base = { s: 'livre', x: 0, y: 0, z: 0, yaw: 0, pitch: 0, crouch: 0, sp: 0 }, q = { n: 3, l: true, m: 7, t: 41.5, u: true }, go = (o: object) => parseClient(encodeClient('pose', { p: { ...base, ...o } } as never));
+    for (const g of [...GESTURES, 'talco', 'comer', 'brindar', 'churras']) expect(go({ g }), g).toMatchObject({ p: { g } });
+    expect(go({ d: 0.4, c: true, q })).toMatchObject({ p: { d: 0.4, c: true, q } });
+    for (const o of [{ g: 'voar' }, { d: 2 }, { q: { ...q, m: 16 } }, { q: { ...q, t: -1 } }, { q: { n: 1 } }]) expect(go(o), JSON.stringify(o)).toBeNull();
   });
   it('cenário e replay validados', () => {
     const g = createGame('bola9', { seed: 2 }), c = encodeScenario(g.balls);

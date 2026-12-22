@@ -2,18 +2,19 @@
 import * as THREE from 'three';
 import { MAX_ELEV, minElevation, type BallPos } from '@krsk/physics';
 import { ACTS, stance, type AimLine } from '../render/avatar.ts';
-import type { Pose, BodyState } from '@krsk/protocol';
+import { DANCES, type Pose, type BodyState } from '@krsk/protocol';
 import { db, type KeyName } from '../core/store.ts';
 import { sound } from '../core/audio.ts';
 import type { World } from './world.ts';
 import type { Seat } from '../render/rooms.ts';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp;
+const DANCING = new Set<string>(DANCES);
 export interface PlayerHooks { strike(force: number): void; canAim(): string | null; balls(): BallPos[]; interact(): void; key(k: KeyName): void; click(down: boolean): boolean; uiOpen(): boolean; hint(s: string): void; locked(on: boolean): void }
 /** Gesto com objeto em andamento: efeitos em instantes marcados, para onde a câmera olha e o que acontece no fim. */
 export interface Act { g: keyof typeof ACTS; t: number; marks: [number, () => void][]; focus?: () => THREE.Vector3; stand?: THREE.Vector3; face?: number; move?: boolean; end?: () => void }
 export class Player {
-  act: Act | null = null; private focusK = 0; private focusAt = V(); chalkColor = 0; bottle: Pose['b'] | null = null;
+  act: Act | null = null; private focusK = 0; private focusAt = V(); chalkColor = 0; bottle: Pose['b'] | null = null; /** Tontura (0 a 1), talco que resta e o que mais vai na pose. */ drunk = 0; talc = 1; espeto = false; grill: Pose['q'] | undefined; /** Fora do laboratório a mão sua. */ sweaty = true; private swayAt = 0; private swayT = 0;
   pos = V(-2.6, 0, 1.9); yaw = 2.2; pitch = -0.1; vel = V(); crouch = 0; state: BodyState = 'livre'; seat: Seat | null = null; aim: { dir: number; elev: number; ox: number; oy: number; pull: number; eye: number } = { dir: 0, elev: 0.03, ox: 0, oy: 0, pull: 0.05, eye: 0.2 };
   keys = new Set<string>(); private charge = 0; private maxPull = 0; private hist: { t: number; p: number }[] = []; private follow = 0; private bob = 0; private stepD = 0; camPos = V(-2.6, 1.65, 1.9); private camF = 1; gesture: Pose['g'] | undefined; private gestT = 0; fallback = false; private btn = 0; force = 0; lastForce = 0.45; spinMode = false; H: PlayerHooks; w: World; enabled = false; freeCam = false; minEl = 0.02;
   constructor(w: World, h: PlayerHooks, el: HTMLElement) {
@@ -54,7 +55,7 @@ export class Player {
     const no = this.H.canAim(); if (no) { this.H.hint(no); return; } const c = this.H.balls()[0], S = this.w.spec; let dir = Math.atan2(c.z - this.pos.z, c.x - this.pos.x); if (this.state === 'recuperando') dir = this.aim.dir;
     if (!db.set.approach && this.state !== 'recuperando') { const st = stance(S, { x: c.x, z: c.z, dir }, db.set.lefty); if (st.hips.distanceTo(V(this.pos.x, 0, this.pos.z)) > 1.0) { this.H.hint('Chegue mais perto: caminhe até ficar atrás da branca.'); return; } }
     if (minElevation(S, this.H.balls(), dir) > MAX_ELEV) { let ok = false; for (let k = 1; k < 60 && !ok; k++) for (const s of [1, -1]) if (minElevation(S, this.H.balls(), dir + s * k * 0.05) <= MAX_ELEV) { dir += s * k * 0.05; ok = true; break; } if (!ok) { this.H.hint('Não há espaço para o taco.'); return; } }
-    this.seat = null; this.aim = { dir, elev: 0.03, ox: 0, oy: 0, pull: 0.05, eye: this.aim.eye }; this.state = 'alinhando'; this.camF = 0; this.crouch = 0; this.gesture = undefined; this.alignT = 0;
+    this.seat = null; this.aim = { dir, elev: 0.03, ox: 0, oy: 0, pull: 0.05, eye: this.aim.eye }; this.state = 'alinhando'; this.camF = 0; this.crouch = 0; this.gesture = undefined; this.alignT = 0; this.swayAt = 0;
   }
   leave() { if (!this.aiming) return; const c = this.H.balls()[0], st = stance(this.w.spec, { x: c?.x ?? 0, z: c?.z ?? 0, dir: this.aim.dir }, db.set.lefty); if (this.state !== 'recuperando') this.pos.set(st.hips.x, 0, st.hips.z); this.pos.y = 0; this.yaw = Math.atan2(Math.cos(this.aim.dir), Math.sin(this.aim.dir)); this.pitch = -0.35; this.state = 'livre'; this.spinMode = false; this.camF = 0; this.force = 0; }
   cancel() { if (this.state !== 'preparando') return; this.state = 'mirando'; this.force = 0; this.charge = 0; this.hist = []; }
@@ -67,17 +68,20 @@ export class Player {
   }
   /** Velocidade filtrada do gesto e recuo viram força, com teto. */
   private power(v: number) { return clamp(Math.pow(v / 1.9, 1.15), 0.02, 1) * clamp((this.maxPull + 0.03) / 0.22, 0.12, 1); }
-  hit(f: number) { this.force = this.lastForce = clamp(f, 0.02, 1); this.state = 'golpeando'; this.follow = 0; this.aim.pull = 0; this.H.strike(this.force); }
+  hit(f: number) { const grab = this.sweaty ? Math.max(0, 1 - this.talc / 0.35) : 0; if (grab > 0) { /* mão suada: o taco agarra e a tacada sai um pouco diferente do gesto */ f *= 1 + (Math.random() - 0.5) * 0.16 * grab; this.aim.dir += (Math.random() - 0.5) * 0.006 * grab; } this.force = this.lastForce = clamp(f, 0.02, 1); this.state = 'golpeando'; this.follow = 0; this.aim.pull = 0; this.H.strike(this.force); }
   /** O árbitro ou o servidor recusou: volta à mira. */
   rejected() { if (this.aiming) { this.state = 'mirando'; this.aim.pull = 0.05; } }
   aimLine(): AimLine | null { const c = this.struck ?? this.H.balls()[0]; if (!this.aiming || !c) return null; return { cue: V(c.x, this.w.H + this.w.spec.ballRadius, c.z), dir: this.aim.dir, elev: this.aim.elev, pull: this.aim.pull, ox: this.aim.ox, oy: this.aim.oy, rest: false }; }
   struck: { x: number; z: number } | null = null;
-  pose(): Pose { const a = this.aimLine(), r = (n: number) => Math.round(n * 1000) / 1000; return { s: this.state, x: r(this.pos.x), y: r(this.pos.y), z: r(this.pos.z), yaw: r(((this.yaw % 6.28318) + 6.28318) % 6.28318), pitch: r(-this.pitch), crouch: r(this.crouch), sp: r(Math.min(6, Math.hypot(this.vel.x, this.vel.z))), ...(a && { aim: { x: r(a.cue.x), z: r(a.cue.z), dir: r(a.dir), elev: r(a.elev), pull: r(clamp(a.pull, -0.2, 0.6)), ox: r(a.ox), oy: r(a.oy), rest: false } }), ...(this.gesture && { g: this.gesture }), ...(this.gesture === 'giz' && { k: this.chalkColor }), ...(this.bottle && { b: { w: this.bottle.w, f: r(this.bottle.f), x: r(this.bottle.x), z: r(this.bottle.z) } }), ...(db.set.lefty && { l: true }) }; }
+  pose(): Pose { const a = this.aimLine(), r = (n: number) => Math.round(n * 1000) / 1000; return { s: this.state, x: r(this.pos.x), y: r(this.pos.y), z: r(this.pos.z), yaw: r(((this.yaw % 6.28318) + 6.28318) % 6.28318), pitch: r(-this.pitch), crouch: r(this.crouch), sp: r(Math.min(6, Math.hypot(this.vel.x, this.vel.z))), ...(a && { aim: { x: r(a.cue.x), z: r(a.cue.z), dir: r(a.dir), elev: r(a.elev), pull: r(clamp(a.pull, -0.2, 0.6)), ox: r(a.ox), oy: r(a.oy), rest: false } }), ...(this.gesture && { g: this.gesture }), ...(this.gesture === 'giz' && { k: this.chalkColor }), ...(this.gesture === 'comer' && this.espeto && { c: true }), ...(this.drunk > 0.02 && { d: r(this.drunk) }), ...(this.grill && { q: this.grill }), ...(this.bottle && { b: { w: this.bottle.w, f: r(this.bottle.f), x: r(this.bottle.x), z: r(this.bottle.z) } }), ...(db.set.lefty && { l: true }) }; }
   private crK = 0; private alignT = 0;
   update(dt: number) {
     const s = db.set, cam = this.w.eng.cam, w = this.w; if (this.gesture && (this.gestT -= dt) <= 0) this.gesture = undefined; this.crK += (this.crouch - this.crK) * (1 - Math.exp(-9 * dt));
     this.runAct(dt); if (this.state === 'livre' && (!this.act || this.act.move)) this.walk(dt);
+    if (DANCING.has(this.gesture ?? '') && Math.hypot(this.vel.x, this.vel.z) > 0.5) this.gesture = undefined; this.swayT += dt;
     if (this.aiming) {
+      // depois de algumas cervejas a mira passeia sozinha; ajuste fino e talco seguram a mão
+      if (this.state === 'mirando' || this.state === 'preparando') { const t = this.swayT, k = this.drunk * (this.keys.has('fino') ? 0.5 : 1) * (this.talc > 0.35 ? 0.65 : 1), w = k * 0.016 * (0.62 * Math.sin(t * 1.15) + 0.38 * Math.sin(t * 2.37 + 1)); this.aim.dir += w - this.swayAt; this.swayAt = w; }
       if (this.state === 'alinhando' && (this.alignT += dt) > 0.28) this.state = 'mirando';
       const K = this.keys; if (this.state === 'mirando') { this.aim.eye = clamp(this.aim.eye + ((K.has('frente') ? -1 : 0) + (K.has('tras') ? 1 : 0)) * dt * 0.35, 0.10, 0.62); this.aim.dir += ((K.has('direita') ? 1 : 0) - (K.has('esquerda') ? 1 : 0)) * dt * (K.has('fino') ? 0.02 : 0.35); this.minEl = Math.min(MAX_ELEV, minElevation(w.spec, this.H.balls(), this.aim.dir, this.aim.oy)); this.aim.elev = Math.max(this.aim.elev, this.minEl); if (this.aim.elev > this.minEl + 0.0001 && this.aim.elev < 0.09) this.aim.elev = Math.max(this.minEl, 0.03); this.aim.pull += (0.05 - this.aim.pull) * (1 - Math.exp(-12 * dt)); }
       if (this.state === 'preparando' && s.hold) { this.charge = Math.min(1, this.charge + dt / 1.5); this.force = this.charge; this.aim.pull = 0.05 + 0.23 * this.charge; }
@@ -87,11 +91,11 @@ export class Player {
     // câmera
     const want = V(), look = V(); let fov = s.fov, k = 60; const l = this.state !== 'recuperando' ? this.aimLine() : null;
     if (l) { const st = stance(w.spec, { x: l.cue.x, z: l.cue.z, dir: l.dir }, s.lefty), back = st.rest ? 0.86 : clamp(st.s - 0.40, 0.54, 0.70), h = this.aim.eye + (st.rest ? 0.16 : 0) + Math.tan(l.elev) * back; want.copy(l.cue).addScaledVector(st.d, -back).add(V(0, h, 0)); look.copy(l.cue).addScaledVector(st.d, 0.75); look.y -= 0.02; fov = Math.min(s.fov, 50); }
-    else { const eye = (this.state === 'sentado' ? 1.22 : 1.62 - 0.62 * this.crK) * db.look.height + s.eye, b = s.bob && s.motion ? Math.sin(this.bob * 2) * 0.012 * Math.min(1, this.vel.length() / 1.5) : 0; want.set(this.pos.x, this.pos.y + eye + b, this.pos.z); const f = V(Math.sin(this.yaw), 0, Math.cos(this.yaw)); want.addScaledVector(f, this.state === 'sentado' ? 0.12 : 0.07 + (this.state === 'recuperando' ? 0.16 : 0) + 0.10 * this.crK + (this.pitch < -0.5 ? (-this.pitch - 0.5) * 0.16 : 0) + /* o tronco se inclina para alcançar: a cabeça vai junto, senão a vista entra na gola */ (this.act?.g === 'apoiar' ? 0.24 : this.act?.g === 'pegar' ? 0.13 : 0) * this.focusK); look.copy(want).add(V(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch)));
+    else { const eye = (this.state === 'sentado' ? 1.22 : 1.62 - 0.62 * this.crK) * db.look.height + s.eye, b = s.bob && s.motion ? Math.sin(this.bob * 2) * 0.012 * Math.min(1, this.vel.length() / 1.5) : 0; want.set(this.pos.x, this.pos.y + eye + b, this.pos.z); const f = V(Math.sin(this.yaw), 0, Math.cos(this.yaw)); want.addScaledVector(f, this.state === 'sentado' ? 0.12 : 0.07 + (this.state === 'recuperando' ? 0.16 : 0) + 0.10 * this.crK + (this.pitch < -0.5 ? (-this.pitch - 0.5) * 0.16 : 0) + /* o tronco se inclina para alcançar: a cabeça vai junto, senão a vista entra na gola */ (this.act?.g === 'apoiar' ? 0.24 : ['pegar', 'churras', 'comer'].includes(this.act?.g ?? '') ? 0.13 : 0) * this.focusK); look.copy(want).add(V(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch)));
       const a = this.act, late = a ? ACTS[a.g].dur - a.t : 0, on = !!a?.focus && a.t > 0.15 && late > 0.45; if (on) this.focusAt.copy(a.focus!()); this.focusK += ((on ? 1 : 0) - this.focusK) * (1 - Math.exp(-5.5 * dt)); if (this.focusK > 0.004) { look.sub(want).normalize().lerp(this.focusAt.clone().sub(want).normalize(), this.focusK * 0.92).add(want); if (a?.g === 'giz' && s.motion) fov -= 16 * this.focusK; }
       if (a?.g === 'beber') look.y += 0.30 * Math.sin(Math.min(1, a.t / ACTS.beber.dur) * Math.PI); }
     if (this.camF < 1) { this.camF = Math.min(1, this.camF + dt / (s.motion ? 0.42 : 0.08)); k = 10 + 50 * this.camF ** 3; } const f = 1 - Math.exp(-k * dt); this.camPos.lerp(want, this.camF >= 1 ? 1 : f); cam.position.copy(this.camPos);
-    const m = new THREE.Matrix4().lookAt(cam.position, look, V(0, 1, 0)), q = new THREE.Quaternion().setFromRotationMatrix(m); if (this.camF >= 1) cam.quaternion.copy(q); else cam.quaternion.slerp(q, f); if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * (s.motion ? 1 - Math.exp(-9 * dt) : 1); cam.updateProjectionMatrix(); }
+    const m = new THREE.Matrix4().lookAt(cam.position, look, V(0, 1, 0)), q = new THREE.Quaternion().setFromRotationMatrix(m); if (this.camF >= 1) cam.quaternion.copy(q); else cam.quaternion.slerp(q, f); if (this.drunk > 0.02 && s.motion && !l) cam.rotateZ(Math.sin(this.swayT * 0.9) * 0.05 * this.drunk); if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * (s.motion ? 1 - Math.exp(-9 * dt) : 1); cam.updateProjectionMatrix(); }
   }
   private walk(dt: number) {
     const K = this.keys, f = V(Math.sin(this.yaw), 0, Math.cos(this.yaw)), r = V(-Math.cos(this.yaw), 0, Math.sin(this.yaw)), d = V(); if (K.has('frente')) d.add(f); if (K.has('tras')) d.sub(f); if (K.has('direita')) d.add(r); if (K.has('esquerda')) d.sub(r); if (d.lengthSq()) d.normalize(); const sp = this.crouch ? 0.9 : K.has('fino') ? 0.8 : 1.9; this.vel.lerp(d.multiplyScalar(sp), 1 - Math.exp(-(d.lengthSq() ? 9 : 12) * dt)); if (this.vel.lengthSq() < 1e-5) this.vel.set(0, 0, 0);

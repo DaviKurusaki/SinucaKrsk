@@ -27,6 +27,9 @@ export class Sound {
     make('giz', 0.75, (t, _i, q) => { const s = Math.abs(Math.sin(t * 13)); return (q() * 2 - 1) * s * s * Math.min(1, t * 20) * E(Math.max(0, t - 0.6), 25) * (0.6 + 0.4 * S(3900, t)); }, 2);
     lp = 0; make('passo', 0.16, (t, _i, q, v) => { lp += ((q() * 2 - 1) - lp) * 0.22; return S(88 * v, t) * E(t, 45) + lp * E(t, 38) * 1.5; }, 4);
     make('falha', 0.16, (t, _i, q) => S(1700 - 5000 * t, t) * E(t, 40) + (q() * 2 - 1) * E(t, 70) * 0.7, 1);
+    make('brinde', 1.1, (t, _i, q, v) => S(2480 * v, t) * E(t, 5) + 0.7 * S(3710 * v, t) * E(t, 7) + 0.45 * S(5930 * v, t) * E(t, 11) + 0.5 * S(2610 * v, Math.max(0, t - 0.05)) * (t > 0.05 ? E(t - 0.05, 6) : 0) + (q() * 2 - 1) * E(t, 420) * 0.6, 3);
+    let hp = 0; make('chiado', 1.5, (t, _i, q) => { const w = q() * 2 - 1, d = w - hp; hp = w; return d * Math.min(1, t * 8) * E(t, 1.9) * (0.55 + 0.45 * Math.abs(S(3.1, t))) + (q() > 0.9985 ? (q() * 2 - 1) * 3 * E(t, 1) : 0); }, 3);
+    make('mastiga', 0.5, (t, _i, q) => { const p = (t * 5) % 1; return (q() * 2 - 1) * Math.exp(-p * 9) * E(t, 3) * (0.6 + 0.4 * S(240, t)); }, 3);
     make('sino', 0.9, (t) => S(1320, t) * E(t, 6) + 0.5 * S(1980, t) * E(t, 8) + 0.2 * S(3960, t) * E(t, 16), 1);
     make('palma', 0.06, (t, _i, q) => (q() * 2 - 1) * E(t, 90) + S(1100, t) * E(t, 120) * 0.4, 4);
   }

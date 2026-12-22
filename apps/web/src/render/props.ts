@@ -119,3 +119,14 @@ export function makeBottle() {
   g.userData.level = (fill: number) => { beer.visible = fill > 0.01; if (!beer.visible) return; const up = new THREE.Vector3(0, 1, 0).applyQuaternion(g.quaternion), mid = new THREE.Vector3(0, 0.004 + fill * 0.165, 0).applyQuaternion(g.quaternion).add(g.position); void up; top.constant = mid.y; };
   return g;
 }
+
+/** O que vai à mão além da garrafa: coxinha, espetinho e o pote de talco. Origem na pegada, eixo do objeto em +y. */
+export type Prop = 'petisco' | 'espeto' | 'talco';
+export function makeFood() {
+  const g = new THREE.Group(), gold = std({ color: '#c07a2c', roughness: 0.8 }), wood_ = std({ color: '#c9a36a', roughness: 0.9 }), meat = std({ color: '#6b3517', roughness: 0.6 }), white = std({ color: '#f2efe6', roughness: 0.6 }), lid = std({ color: '#2f6fae', roughness: 0.5 }), mk = (geo: THREE.BufferGeometry, m: THREE.Material, y = 0) => { const q = new THREE.Mesh(geo, m); q.position.y = y; q.castShadow = true; return q; };
+  const parts: Record<Prop, THREE.Group> = { petisco: new THREE.Group(), espeto: new THREE.Group(), talco: new THREE.Group() };
+  parts.petisco.add(mk(new THREE.SphereGeometry(0.024, 16, 12), gold), mk(new THREE.ConeGeometry(0.0225, 0.045, 16), gold, 0.026));
+  parts.espeto.add(mk(new THREE.CylinderGeometry(0.0028, 0.0028, 0.36, 6), wood_, 0.13)); for (let i = 0; i < 4; i++) { const m = mk(new THREE.BoxGeometry(0.036, 0.036, 0.036), meat, 0.12 + i * 0.043); m.rotation.y = i * 0.7; parts.espeto.add(m); }
+  parts.talco.add(mk(new THREE.CylinderGeometry(0.032, 0.032, 0.13, 20), white), mk(new THREE.CylinderGeometry(0.0325, 0.0325, 0.035, 20), lid), mk(new THREE.CylinderGeometry(0.02, 0.03, 0.03, 16), lid, 0.078));
+  g.add(parts.petisco, parts.espeto, parts.talco); g.userData.show = (k: Prop) => { for (const [n, q] of Object.entries(parts)) q.visible = n === k; }; return g;
+}

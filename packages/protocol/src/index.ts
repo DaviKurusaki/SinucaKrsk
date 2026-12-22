@@ -2,7 +2,7 @@
 import { POOL9, SNOOKER12, type BallPos, type Key, type SimEvent } from '@krsk/physics';
 import { MODES, ONLINE_MODES, POWER_IDS, type DecisionOpt, type GameState, type MatchPublic, type Mode, type PowerId, type ShotRecord } from '@krsk/rules';
 
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 export const MAX_MSG = 4096;
 export const MAX_REPLAY = 64 * 1024;
 
@@ -57,7 +57,9 @@ export const cleanName = (s: string) => s.normalize('NFC').replace(/[^\p{L}\p{N}
 export const cleanChat = (s: string) => s.normalize('NFC').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 140);
 
 export const QUICK = ['Boa!', 'Que azar…', 'Bela tacada!', 'Minha vez?', 'Capricha!', 'Foi por pouco', 'Revanche?', 'Valeu o jogo!'] as const;
-export const GESTURES = ['palmas', 'aceno', 'joinha', 'cabeca'] as const;
+export const GESTURES = ['palmas', 'aceno', 'joinha', 'cabeca', 'comemorar', 'reverencia', 'testa', 'bracos', 'silencio', 'chamar', 'samba', 'forro', 'passinho', 'robo'] as const;
+/** As que tomam o corpo inteiro e param quando a pessoa anda. */
+export const DANCES = ['samba', 'forro', 'passinho', 'robo'] as const;
 export const BODY = ['livre', 'sentado', 'alinhando', 'mirando', 'preparando', 'golpeando', 'recuperando'] as const;
 export type BodyState = (typeof BODY)[number];
 
@@ -70,9 +72,13 @@ export const CHALKS = [{ name: 'azul', color: '#3f79b5' }, { name: 'branco', col
 /** Pose compacta: posição do corpo, olhar e dados do taco. */
 export const vPose = obj({
   s: one(...BODY), x: num(-15, 15), y: num(-1, 3), z: num(-15, 15), yaw: num(-7, 7), pitch: num(-1.6, 1.6), crouch: num(0, 1), sp: num(0, 6),
-  aim: opt(obj({ x: num(-3, 3), z: num(-2, 2), dir: num(-7, 7), elev: num(0, 1.3), pull: num(-0.2, 0.6), ox: num(-1, 1), oy: num(-1, 1), rest: bool })), g: opt(one(...GESTURES, 'giz', 'beber', 'pegar', 'apoiar')), l: opt(bool),
+  aim: opt(obj({ x: num(-3, 3), z: num(-2, 2), dir: num(-7, 7), elev: num(0, 1.3), pull: num(-0.2, 0.6), ox: num(-1, 1), oy: num(-1, 1), rest: bool })), g: opt(one(...GESTURES, 'giz', 'beber', 'pegar', 'apoiar', 'talco', 'comer', 'brindar', 'churras')), l: opt(bool),
   /** Garrafa: na mão ou apoiada na tabela, e quanto resta. */
   b: opt(obj({ w: one('mao', 'mesa'), f: num(0, 1), x: num(-3, 3), z: num(-2, 2) })), k: opt(int(0, CHALKS.length - 1)),
+  /** Tontura da cerveja, só para o corpo balançar; `c`: o que se come é um espetinho. */
+  d: opt(num(0, 1)), c: opt(bool),
+  /** Churrasqueira, enviada por quem mexeu nela por último: versão, acesa, espetinhos (bits), segundos na brasa e se já virou. */
+  q: opt(obj({ n: int(0, 9999), l: bool, m: int(0, 15), t: num(0, 9999), u: bool })),
 });
 export type Pose = ReturnType<typeof vPose>;
 

@@ -5,6 +5,7 @@ import { Builder, GFX, boxUV, matte as std, type V3 } from './build.ts';
 import { canvas, label, tex } from './tex.ts';
 import { beerLabel, bottleGeo, type Lamp } from './props.ts';
 import type { TableStyle } from './table3d.ts';
+import type { Grill } from './churrasqueira.ts';
 
 export interface Box { x0: number; z0: number; x1: number; z1: number }
 export interface Seat { x: number; y: number; z: number; yaw: number }
@@ -13,6 +14,7 @@ export interface Room {
   table: TableStyle; lamp: Lamp; lights: THREE.Light[]; key: THREE.SpotLight; board: THREE.CanvasTexture; drawBoard(lines: BoardData): void;
   clock: THREE.Vector3; setClock(min: number): void; mirror: { pos: THREE.Vector3; yaw: number; w: number; h: number }; music: THREE.Vector3; rack: THREE.Vector3; fridge: Fridge; rain?: THREE.Vector3;
   update(t: number, dt: number, streak: number): void; exposure: number; fog?: THREE.Fog;
+  /** Porção de petiscos: onde está e onde se para. */ snack?: { pos: THREE.Vector3; stand: THREE.Vector3 }; grill?: Grill; /** Mesa de bar brasileira: bolas todas lisas. */ smooth?: boolean;
   /** Fachada vista da rua, só nos menus. */ facade?: { g: THREE.Group; from: THREE.Vector3; to: THREE.Vector3 };
 }
 export interface BoardData { title: string; a: string; b: string; sa: string; sb: string; foot: string; best?: string }
@@ -83,6 +85,15 @@ export function cueRack(b: Builder, m: THREE.Material, p: V3, yaw: number) {
   const at = (x: number, y: number, z: number): V3 => [p[0] + Math.cos(yaw) * x + Math.sin(yaw) * z, p[1] + y, p[2] - Math.sin(yaw) * x + Math.cos(yaw) * z], cue = std({ color: '#d2a566', roughness: 0.4 }), butt = std({ color: '#3a1a10', roughness: 0.3 }); b.box(m, [0.74, 1.25, 0.02], at(0, 0.95, 0.012), [0, yaw, 0], 0.005);
   b.box(m, [0.7, 0.07, 0.09], at(0, 0.35, 0.045), [0, yaw, 0], 0.008); b.box(m, [0.7, 0.06, 0.08], at(0, 1.45, 0.04), [0, yaw, 0], 0.008);
   for (let i = 0; i < 5; i++) { const x = -0.26 + i * 0.13; b.cyl(cue, 0.0065, 0.0102, 0.75, at(x, 1.46, 0.055), [0, 0, 0], 10); b.cyl(butt, 0.0105, 0.0145, 0.7, at(x, 0.735, 0.055), [0, 0, 0], 10); }
+  // prateleirinha com o pote de talco
+  const can = std({ color: '#f2efe6', roughness: 0.6 }), lid = std({ color: '#2f6fae', roughness: 0.5 }); b.box(m, [0.18, 0.02, 0.12], at(0.5, 1.06, 0.06), [0, yaw, 0], 0.004); b.cyl(can, 0.034, 0.034, 0.14, at(0.5, 1.14, 0.065), [0, 0, 0], 20); b.cyl(lid, 0.0345, 0.0345, 0.035, at(0.5, 1.15, 0.065), [0, 0, 0], 20); b.cyl(lid, 0.022, 0.03, 0.03, at(0.5, 1.225, 0.065), [0, 0, 0], 16);
+}
+/** Porção de boteco: travessa com coxinhas, pastéis e uma cumbuca de amendoim. */
+export function snackPlate(b: Builder, x: number, y: number, z: number) {
+  const tin = std({ color: '#b9bec1', metalness: 0.7, roughness: 0.35 }), gold = std({ color: '#c07a2c', roughness: 0.8 }), dough = std({ color: '#d9a95c', roughness: 0.75 }), nut = std({ color: '#a8642f', roughness: 0.9 }), clay = std({ color: '#7a3a22', roughness: 0.7 }), r = rng(21);
+  b.lathe(tin, [[0, 0], [0.13, 0], [0.165, 0.016], [0.168, 0.018], [0.13, 0.006], [0, 0.006]], [x, y, z], 28); for (let i = 0; i < 6; i++) { const a = i * 1.05, q: V3 = [x + Math.cos(a) * 0.075, y + 0.03, z + Math.sin(a) * 0.075]; b.add(gold, new THREE.SphereGeometry(0.024, 12, 9), q); b.add(gold, new THREE.ConeGeometry(0.0225, 0.045, 12), [q[0], q[1] + 0.026, q[2]]); }
+  for (let i = 0; i < 4; i++) b.box(dough, [0.075, 0.016, 0.05], [x + (r() - 0.5) * 0.05, y + 0.02 + i * 0.017, z + (r() - 0.5) * 0.04], [(r() - 0.5) * 0.2, r() * 3, 0], 0.007);
+  b.lathe(clay, [[0, 0], [0.035, 0], [0.06, 0.035], [0.055, 0.036], [0.03, 0.008], [0, 0.008]], [x + 0.25, y, z], 22); for (let i = 0; i < 26; i++) { const a = r() * 6.3, R = r() * 0.042; b.add(nut, new THREE.SphereGeometry(0.0065, 6, 5), [x + 0.25 + Math.cos(a) * R, y + 0.028 + r() * 0.01, z + Math.sin(a) * R], [0, a, 0], [1.5, 1, 1]); }
 }
 export interface Fridge { pos: THREE.Vector3; yaw: number; /** Ponto onde o jogador para, puxador e lugar da garrafa. */ stand: THREE.Vector3; handle: THREE.Vector3; slot: THREE.Vector3; door: THREE.Group; pick: THREE.Object3D }
 /** Geladeira de cerveja com porta de vidro que abre. A frente fica virada para `yaw`. */

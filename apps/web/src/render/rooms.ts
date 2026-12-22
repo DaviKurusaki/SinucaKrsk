@@ -4,8 +4,9 @@ import { rng } from '@krsk/physics';
 import { Builder, freshRoom, matte as std, type V3 } from './build.ts';
 import { canvas, hydraulic, label, plaster, planks, tex, wood } from './tex.ts';
 import type { Lamp } from './props.ts';
-import { X, Z, ROOM_NAMES, board, bottles, cueRack, frame, frameEdge, fridge, halo, keyLight, lampBody, poster, shell, wallClock, type Box, type Common, type Room, type Seat } from './salao.ts';
-import { partsSeals, zumm } from './lugares.ts';
+import { X, Z, ROOM_NAMES, board, bottles, cueRack, snackPlate, frame, frameEdge, fridge, halo, keyLight, lampBody, poster, shell, wallClock, type Box, type Common, type Room, type Seat } from './salao.ts';
+import { zumm } from './lugares.ts';
+import { partsSeals } from './partsSeals.ts';
 
 export { ROOM_NAMES } from './salao.ts';
 export type { BoardData, Box, Fridge, Room, Seat } from './salao.ts';
@@ -44,7 +45,7 @@ export function buildRoom(id: number, shadowSize: number, tableTop: number, snoo
     cafe(4.55, -1.2, 0); cafe(4.55, 1.5, 0);
     // caixas de cerveja, rádio
     for (let i = 0; i < 3; i++) b.box(i % 2 ? yellow : red, [0.42, 0.28, 0.32], [-4.95, 0.14 + i * 0.285, 3.85], [0, 0.05 * i, 0], 0.012); solid(-4.95, 3.85, 0.5, 0.45);
-    b.box(woodM, [0.5, 0.26, 0.2], [0.35, 1.225, -3.55], [0, 0.15, 0], 0.02); b.cyl(dark, 0.075, 0.075, 0.01, [0.24, 1.225, -3.44], [Math.PI / 2, 0, 0], 24); common.music.set(0.35, 1.25, -3.5);
+    b.box(woodM, [0.5, 0.26, 0.2], [0.35, 1.225, -3.55], [0, 0.15, 0], 0.02); b.cyl(dark, 0.075, 0.075, 0.01, [0.24, 1.225, -3.44], [Math.PI / 2, 0, 0], 24); common.music.set(0.35, 1.25, -3.5); snackPlate(b, -0.95, 1.088, -3.42); const snack = { pos: new THREE.Vector3(-0.95, 1.13, -3.42), stand: new THREE.Vector3(-0.95, 0, -2.86) };
     // azulejo até meia altura
     const tl = tex(canvas(256, 256, (c) => { c.fillStyle = '#e4e0cf'; c.fillRect(0, 0, 256, 256); c.fillStyle = '#9f9a86'; for (let i = 0; i <= 2; i++) { c.fillRect(i * 128 - 2, 0, 4, 256); c.fillRect(0, i * 128 - 2, 256, 4); } }), [1, 1]); tileW.map = tl;
     for (const [w, p, yaw] of [[X * 2, [0, 0.62, -Z + 0.01], 0], [Z * 2, [-X + 0.01, 0.62, 0], Math.PI / 2], [Z * 2, [X - 0.01, 0.62, 0], -Math.PI / 2], [X * 2, [0, 0.62, Z - 0.01], Math.PI]] as [number, V3, number][]) { b.box(tileW, [w, 1.24, 0.02], p, [0, yaw, 0], 0, 3.3); b.box(green, [w, 0.05, 0.03], [p[0], 1.26, p[2]], [0, yaw, 0]); }
@@ -67,7 +68,7 @@ export function buildRoom(id: number, shadowSize: number, tableTop: number, snoo
     const ck = wallClock('#e9dfc4', '#2a1a10'); ck.g.position.set(3.35, 2.25, Z - 0.04); ck.g.rotation.y = Math.PI; g.add(ck.g);
     const key = keyLight('#ffd9a0', 18, lampY - 0.03, 1.12, shadowSize), l1 = new THREE.PointLight('#ff9d4a', 7, 7, 1.8), l2 = new THREE.PointLight('#5f95ff', 9, 6.5, 1.7), l3 = new THREE.PointLight('#ffca86', 6, 6, 1.8); l1.position.set(-1.6, 2.5, -3.2); l2.position.set(-4.6, 1.95, 0.6); l3.position.set(3.6, 2.6, 0.4);
     const amb = new THREE.HemisphereLight('#a3b2cc', '#6a4a30', 0.8); g.add(halo('#ffcf8a', 1.1, [-1.6, 2.6, -3.9], 0.25), halo('#5f8dff', 2.6, [-X + 0.3, 1.95, 0.6], 0.2));
-    return { ...common, fridge: fz.f, table: { cloth: '#1d6b3c', woodDark: '#2a1008', woodLight: '#7d3c1a', metal: '#b08a3a', metalRough: 0.35, legs: 'torneado' }, lamp: lampOf([lampLen, 0.12], '#ffe2b0', lampY, 2), lights: [key, l1, l2, l3, amb], key, board: bd.t, drawBoard: bd.draw, floor: () => 0, clock: ck.g.position, setClock: ck.set, mirror: { pos: new THREE.Vector3(-1.35, 1.12, Z - 0.03), yaw: Math.PI, w: 0.95, h: 1.95 }, rain: wm.position, exposure: 1.05, update: (t, dt) => { win.uniforms.t.value = t; fan.rotation.y += dt * 4.2; } };
+    return { ...common, snack, fridge: fz.f, table: { cloth: '#1d6b3c', woodDark: '#2a1008', woodLight: '#7d3c1a', metal: '#b08a3a', metalRough: 0.35, legs: 'torneado' }, lamp: lampOf([lampLen, 0.12], '#ffe2b0', lampY, 2), lights: [key, l1, l2, l3, amb], key, board: bd.t, drawBoard: bd.draw, floor: () => 0, clock: ck.g.position, setClock: ck.set, mirror: { pos: new THREE.Vector3(-1.35, 1.12, Z - 0.03), yaw: Math.PI, w: 0.95, h: 1.95 }, rain: wm.position, exposure: 1.05, update: (t, dt) => { win.uniforms.t.value = t; fan.rotation.y += dt * 4.2; } };
   }
   // ------------------------------------------------------------------ Cobertura 019
   function cobertura(): Room {
@@ -91,7 +92,7 @@ export function buildRoom(id: number, shadowSize: number, tableTop: number, snoo
     plant(-4.95, -3.9, 1.25); plant(4.9, 3.9, 1.35); plant(4.95, -3.95, 0.95);
     frame(b, black, canvas(512, 340, (c) => { const cs = ['#24476f', '#d8d2c2', '#b8924a', '#141a22', '#5f7f9f']; c.fillStyle = '#d8d2c2'; c.fillRect(0, 0, 512, 340); for (let i = 0; i < 9; i++) { c.fillStyle = cs[i % 5]; c.beginPath(); c.arc(60 + ((i * 137) % 400), 60 + ((i * 89) % 230), 30 + ((i * 41) % 70), 0, i % 2 ? 7 : 3.14); c.fill(); } }), 1.5, 1.0, [-X + 0.03, 2.0, 1.6], Math.PI / 2);
     cueRack(b, woodM, [-3.4, 0, Z - 0.02], Math.PI); common.rack.set(-3.4, 1, Z - 0.2); common.music.set(-4.9, 1.2, -0.9); b.box(black, [0.18, 0.28, 0.16], [-4.95, 1.23, -0.85], [0, 0, 0], 0.02);
-    const fz = fridge(-5.05, -3.24, Math.PI / 2, black, 'RESERVA 019', '#15110e', '#c29a52'); g.add(fz.g); solid(-5.05, -3.24, 0.7, 0.72);
+    snackPlate(b, -5.02, 1.091, -2.2); const snack = { pos: new THREE.Vector3(-4.95, 1.13, -2.2), stand: new THREE.Vector3(-4.42, 0, -2.2) }; const fz = fridge(-5.05, -3.24, Math.PI / 2, black, 'RESERVA 019', '#15110e', '#c29a52'); g.add(fz.g); solid(-5.05, -3.24, 0.7, 0.72);
     // luminária linear de latão
     b.box(brass, [lampLen * 2 + 0.06, 0.07, 0.12], [0, lampY + 0.045, 0], [0, 0, 0], 0.008); b.add(new THREE.MeshBasicMaterial({ color: '#fff3dd' }), new THREE.PlaneGeometry(lampLen * 2, 0.09), [0, lampY + 0.008, 0], [Math.PI / 2, 0, 0]); for (const s of [-1, 1]) b.cyl(black, 0.003, 0.003, H - lampY, [s * lampLen * 0.8, (H + lampY) / 2, 0], [0, 0, 0], 6);
     for (let i = 0; i < 4; i++) b.box(conc, [X * 2, 0.22, 0.2], [0, H - 0.11, -3.2 + i * 2.1]);
@@ -102,7 +103,7 @@ export function buildRoom(id: number, shadowSize: number, tableTop: number, snoo
     const ck = wallClock('#1b1e22', '#d9b25a'); ck.g.position.set(-X + 0.05, 2.35, -0.25); ck.g.rotation.y = Math.PI / 2; g.add(ck.g);
     const key = keyLight('#fff0d8', 16, lampY, 1.12, shadowSize), l1 = new THREE.DirectionalLight('#ff9a6a', 0.55), l2 = new THREE.PointLight('#ffd7a0', 13, 7, 1.6), l3 = new THREE.PointLight('#6f8fd8', 8, 8, 1.6); l1.position.set(6, 3, -7); l2.position.set(-4.4, 2.3, 1.2); l3.position.set(3, 2.4, -3);
     const amb = new THREE.HemisphereLight('#b3bcd8', '#5a4c40', 1.25);
-    return { ...common, fridge: fz.f, table: { cloth: '#1f4f8f', woodDark: '#15110e', woodLight: '#3d3026', metal: '#c29a52', metalRough: 0.36, legs: 'laje' }, lamp: lampOf([lampLen, 0.05], '#fff1da', lampY, 1), lights: [key, l1, l2, l3, amb], key, board: bd.t, drawBoard: bd.draw, floor: () => 0, clock: ck.g.position, setClock: ck.set, mirror: { pos: new THREE.Vector3(-1.75, 1.12, Z - 0.03), yaw: Math.PI, w: 0.95, h: 1.95 }, exposure: 1.0, update: (t) => { sky.uniforms.t.value = t; } };
+    return { ...common, snack, fridge: fz.f, table: { cloth: '#1f4f8f', woodDark: '#15110e', woodLight: '#3d3026', metal: '#c29a52', metalRough: 0.36, legs: 'laje' }, lamp: lampOf([lampLen, 0.05], '#fff1da', lampY, 1), lights: [key, l1, l2, l3, amb], key, board: bd.t, drawBoard: bd.draw, floor: () => 0, clock: ck.g.position, setClock: ck.set, mirror: { pos: new THREE.Vector3(-1.75, 1.12, Z - 0.03), yaw: Math.PI, w: 0.95, h: 1.95 }, exposure: 1.0, update: (t) => { sky.uniforms.t.value = t; } };
   }
   // ------------------------------------------------------------------ Clube Meia-Noite
   function clube(): Room {
@@ -121,7 +122,7 @@ export function buildRoom(id: number, shadowSize: number, tableTop: number, snoo
     b.box(woodM, [0.42, 2.0, 1.1], [5.08, 1.0, 1.2], [0, 0, 0], 0.01); solid(5.08, 1.2, 0.5, 1.1); b.box(std({ color: '#ffe0a0', emissive: '#ffbf6a', emissiveIntensity: 0.5, roughness: 0.4 }), [0.01, 1.5, 0.94], [4.868, 1.15, 1.2]);
     for (let s = 0; s < 3; s++) for (let i = 0; i < 3; i++) { const h = 0.16 + ((s * 3 + i) % 4) * 0.045; b.lathe(brass, [[0, 0], [0.05, 0], [0.05, 0.025], [0.014, 0.05], [0.014, h * 0.45], [0.055, h * 0.7], [0.062, h], [0.05, h], [0, h * 0.75]], [4.82, 0.55 + s * 0.45, 0.9 + i * 0.3], 18); b.box(black, [0.12, 0.012, 0.94], [4.82, 0.545 + s * 0.45, 1.2]); }
     cueRack(b, woodM, [-X + 0.02, 0, 1.4], Math.PI / 2); common.rack.set(-X + 0.2, 1, 1.4); common.music.set(0, 2.6, -4);
-    const fz = fridge(5.05, 2.32, -Math.PI / 2, black, 'MEIA-NOITE', '#ff5a86', '#1a1014'); g.add(fz.g); solid(5.05, 2.32, 0.7, 0.72);
+    b.lathe(brass, [[0, 0], [0.2, 0], [0.2, 0.015], [0.03, 0.04], [0.025, 1.0], [0.08, 1.02]], [-4.75, 0, -3.35], 22); b.cyl(woodM, 0.3, 0.3, 0.03, [-4.75, 1.035, -3.35], [0, 0, 0], 30); solid(-4.75, -3.35, 0.5, 0.5); snackPlate(b, -4.84, 1.051, -3.35); const snack = { pos: new THREE.Vector3(-4.8, 1.09, -3.35), stand: new THREE.Vector3(-4.2, 0, -3.3) }; const fz = fridge(5.05, 2.32, -Math.PI / 2, black, 'MEIA-NOITE', '#ff5a86', '#1a1014'); g.add(fz.g); solid(5.05, 2.32, 0.7, 0.72);
     // refletores de torneio e letreiro
     for (const x of [-3.5, 0, 3.5]) { b.box(black, [0.07, 0.07, Z * 1.8], [x, H - 0.1, 0]); }
     b.box(black, [lampLen * 2 + 0.5, 0.05, 1.0], [0, lampY + 0.09, 0], [0, 0, 0], 0.01); for (let i = 0; i < 3; i++) b.add(new THREE.MeshBasicMaterial({ color: '#fff6e6' }), new THREE.PlaneGeometry(lampLen * 2 + 0.3, 0.14), [0, lampY + 0.062, (i - 1) * 0.3], [Math.PI / 2, 0, 0]); for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.cyl(black, 0.006, 0.006, H - lampY - 0.1, [sx * lampLen, (H + lampY + 0.1) / 2, sz * 0.4], [0, 0, 0], 6);
@@ -133,7 +134,7 @@ export function buildRoom(id: number, shadowSize: number, tableTop: number, snoo
     const ck = wallClock('#e8dfc8', '#1a1014'); ck.g.position.set(X - 0.05, 2.35, -0.05); ck.g.rotation.y = -Math.PI / 2; g.add(ck.g);
     const key = keyLight('#fff1dc', 30, lampY + 0.05, 1.05, shadowSize), l1 = new THREE.PointLight('#ffb870', 10, 7, 1.6), l2 = new THREE.PointLight('#ff9a60', 12, 7.5, 1.6); l1.position.set(4.3, 1.9, 1.2); l2.position.set(-3.6, 2.4, 2.6);
     const amb = new THREE.HemisphereLight('#8a78a8', '#5a3626', 2.4), col = new THREE.Color();
-    return { ...common, fridge: fz.f, table: { cloth: '#176a55', woodDark: '#120a08', woodLight: '#43200f', metal: '#a8843c', metalRough: 0.3, legs: 'torneio' }, lamp: lampOf([lampLen + 0.15, 0.4], '#fff3e0', lampY + 0.06, 3), lights: [key, nl, l1, l2, amb], key, board: bd.t, drawBoard: bd.draw, floor: (x, z) => (Math.abs(x) < 4.2 ? (z > 3.855 ? 0.36 : z > 2.925 ? 0.18 : 0) : 0), clock: ck.g.position, setClock: ck.set, mirror: { pos: new THREE.Vector3(-X + 0.03, 1.12, 2.45), yaw: Math.PI / 2, w: 0.95, h: 1.95 }, exposure: 1.05,
+    return { ...common, snack, fridge: fz.f, table: { cloth: '#176a55', woodDark: '#120a08', woodLight: '#43200f', metal: '#a8843c', metalRough: 0.3, legs: 'torneio' }, lamp: lampOf([lampLen + 0.15, 0.4], '#fff3e0', lampY + 0.06, 3), lights: [key, nl, l1, l2, amb], key, board: bd.t, drawBoard: bd.draw, floor: (x, z) => (Math.abs(x) < 4.2 ? (z > 3.855 ? 0.36 : z > 2.925 ? 0.18 : 0) : 0), clock: ck.g.position, setClock: ck.set, mirror: { pos: new THREE.Vector3(-X + 0.03, 1.12, 2.45), yaw: Math.PI / 2, w: 0.95, h: 1.95 }, exposure: 1.05,
       update: (t, _dt, streak) => { const k = Math.min(1, streak / 4), p = 0.85 + 0.15 * Math.sin(t * (1.2 + k * 3)); col.setHSL((0.955 + k * 0.17) % 1, 1, 0.62).multiplyScalar(p); neonM.color.copy(col); nl.color.copy(col); nl.intensity = 9 * p * (1 + k * 0.6); } };
   }
 }

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Pose } from '@krsk/protocol';
 import { ACTS } from '../render/avatar.ts';
 import { sound } from '../core/audio.ts';
+import { ALC } from './festa.ts';
 import type { Player } from './player.ts';
 import type { Actor, World } from './world.ts';
 
@@ -39,11 +40,12 @@ export class BeerBar {
   drink() {
     const a = this.self, b = a?.beer, p = this.p; if (!a || p.act) return; if (p.aiming) return this.hint('Levante da mira antes de beber.');
     if (!b) return this.hint('Pegue uma cerveja na geladeira primeiro.'); if (b.w === 'mesa') return this.hint('A garrafa está na tabela. Chegue perto e pegue de volta.'); if (b.f < 0.01) return this.hint('Acabou. Troque a garrafa na geladeira.');
-    p.start('beber', { move: true, marks: [[1.25, () => sound.play('gole', p.camPos, 0.5, 1, 'passos')], [1.6, () => sound.play('gole', p.camPos, 0.45, 1.06, 'passos')], [ACTS.beber.at, () => { b.f = b.f - GOLE < 0.05 ? 0 : b.f - GOLE; }]] });
+    p.start('beber', { move: true, marks: [[1.25, () => sound.play('gole', p.camPos, 0.5, 1, 'passos')], [1.6, () => sound.play('gole', p.camPos, 0.45, 1.06, 'passos')], [ACTS.beber.at, () => { b.f = b.f - GOLE < 0.05 ? 0 : b.f - GOLE; a.alc = Math.min(ALC.max, a.alc + ALC.sip); }]] });
   }
   /** Afasta a garrafa quando ela ficaria debaixo do taco, do braço de apoio ou do corpo. */
-  clear(dt: number) {
-    const b = this.self?.beer, l = this.p.aimLine(), S = this.w.spec; if (!b || b.w !== 'mesa' || !l) return; const dx = Math.cos(l.dir), dz = Math.sin(l.dir), rx = b.x - l.cue.x, rz = b.z - l.cue.z, al = rx * dx + rz * dz, si = rx * -dz + rz * dx; if (al > 0.05 || Math.abs(si) > 0.42) return;
+  clear(dt: number) { for (const a of this.w.actors.values()) if (!a.want) this.shove(a.beer, dt); }
+  private shove(b: Beer | null | undefined, dt: number) {
+    const l = this.p.aimLine(), S = this.w.spec; if (!b || b.w !== 'mesa' || !l) return; const dx = Math.cos(l.dir), dz = Math.sin(l.dir), rx = b.x - l.cue.x, rz = b.z - l.cue.z, al = rx * dx + rz * dz, si = rx * -dz + rz * dx; if (al > 0.05 || Math.abs(si) > 0.42) return;
     const long = Math.abs(b.z) > S.width / 2, ax = long ? 'x' : 'z', k = long ? -dz : dx, go = (Math.sign(si) || 1) * (Math.sign(k) || 1), old = b[ax]; let to = old + go * dt * 1.4; if (long && Math.abs(to) < 0.17) to = go * 0.17; const lim = (long ? S.length : S.width) / 2 - 0.16; b[ax] = Math.abs(to) > lim ? Math.sign(to) * lim : to;
   }
 }
