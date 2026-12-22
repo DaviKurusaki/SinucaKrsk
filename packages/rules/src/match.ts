@@ -1,14 +1,21 @@
-import { BASE_SAFE, MAX_CUE_SPEED, MAX_ELEV, TABLES, isFree, minElevation, simulate, strike, type BallPos, type Mods, type SimEvent, type Timeline } from '@krsk/physics';
+import { MAX_CUE_SPEED, MAX_ELEV, TABLES, isFree, minElevation, simulate, strike, type BallPos, type CueInput, type CueLimits, type Mods, type SimEvent, type Timeline } from '@krsk/physics';
 import { MODULES, createGame, decide, endTurnArcade, partnerNext, setTeam, teamGroup, timeoutFoul, usePower, win, type GameOpts } from './games.ts';
 import { POWERS, factsOf, teamOf, type DecisionOpt, type GameState, type Intent, type Mode, type PowerId, type Ruling, type ShotRecord } from './types.ts';
 
 export interface MatchSettings { mode: Mode; bestOf: 1 | 3 | 5; callAll: boolean; shotClock: number; assist: boolean; timeLimit?: number }
-export interface MatchPublic { g: GameState; rev: number; wins: [number, number]; rackNo: number; bestOf: number; over: boolean; winner: number | null; chalk: number[]; callAll: boolean; assist: boolean; shotClock: number }
+export interface MatchPublic { g: GameState; rev: number; wins: [number, number]; rackNo: number; bestOf: number; over: boolean; winner: number | null; chalk: number[]; /** Cor do giz na sola de cada um. */ chalkC: number[]; callAll: boolean; assist: boolean; shotClock: number }
 export interface Accepted { timeline: Timeline; before: BallPos[]; rec: ShotRecord; intent: Intent; elev: number }
 
-export const CHALK_LOSS = 0.12;
-/** Zona segura: giz gasto reduz o limite de efeito. */
-export const safeZone = (chalk: number, master = false) => (master ? 0.66 : BASE_SAFE - 0.1 * (1 - chalk));
+/** Com giz na sola o taco não espana em nenhum ponto que o jogador alcança. Seco, espana assim que sai do centro. */
+export const CHALKED_SAFE = 0.72, DRY_SAFE = 0.28;
+export const safeZone = (chalk: number) => (chalk > 0 ? CHALKED_SAFE : DRY_SAFE);
+/** Gasto por tacada: cerca de seis no centro da bola ou três com muito efeito. */
+export const chalkAfter = (chalk: number, off: number) => { const c = chalk - 0.16 - 0.22 * off; return c > 0.02 ? c : 0; };
+/** Taco pronto para a física, igual no servidor, na partida local e na prévia. O Giz de Mestre firma a sola e aumenta o efeito. */
+export function cueSetup(i: Pick<Intent, 'dir' | 'force' | 'ox' | 'oy'>, elev: number, chalk: number, pw: PowerId | null = null): { input: CueInput; lim: CueLimits } {
+  const k = pw === 'giz' ? 1.2 : 1;
+  return { input: { dir: i.dir, elev, ox: i.ox * k, oy: i.oy * k, power: Math.min(1, i.force) }, lim: { vmax: MAX_CUE_SPEED * (pw === 'estilingue' ? 1.2 : 1), safe: pw === 'giz' ? 1 : safeZone(chalk) } };
+}
 export const bihOk = (g: GameState, x: number, z: number) => {
   const T = TABLES[g.table];
   if (!g.bih || !isFree(T, g.balls, x, z, 0)) return false;
@@ -19,7 +26,7 @@ export const bihOk = (g: GameState, x: number, z: number) => {
 
 export class Match {
   g: GameState; rev = 1; wins: [number, number] = [0, 0]; rackNo = 1; over = false; winner: number | null = null;
-  chalk: number[]; best: ShotRecord | null = null; simulating = false; last: ShotRecord | null = null;
+  chalk: number[]; chalkC = [0, 0, 0, 0]; best: ShotRecord | null = null; simulating = false; last: ShotRecord | null = null;
   settings: MatchSettings; seed: number; names: string[]; powers?: PowerId[][];
   private firstBreaker: number;
   constructor(settings: MatchSettings, seed: number, names: string[], powers?: PowerId[][], extra: Partial<GameOpts> = {}) {
@@ -29,7 +36,7 @@ export class Match {
     this.chalk = Array(4).fill(1);
   }
   get mod() { return MODULES[this.settings.mode]; }
-  pub(): MatchPublic { return { g: this.g, rev: this.rev, wins: this.wins, rackNo: this.rackNo, bestOf: this.settings.bestOf, over: this.over, winner: this.winner, chalk: this.chalk, callAll: this.settings.callAll, assist: this.settings.assist, shotClock: this.settings.shotClock }; }
+  pub(): MatchPublic { return { g: this.g, rev: this.rev, wins: this.wins, rackNo: this.rackNo, bestOf: this.settings.bestOf, over: this.over, winner: this.winner, chalk: this.chalk, chalkC: this.chalkC, callAll: this.settings.callAll, assist: this.settings.assist, shotClock: this.settings.shotClock }; }
 
   private guard(seat: number, phase: 'aim' | 'decision') {
     if (this.over || this.g.phase === 'over') return 'A partida acabou.';
@@ -45,7 +52,7 @@ export class Match {
     this.g.balls[0].x = x; this.g.balls[0].z = z; this.rev++;
     return null;
   }
-  doChalk(seat: number) { this.chalk[seat] = 1; }
+  doChalk(seat: number, color = this.chalkC[seat]) { this.chalk[seat] = 1; this.chalkC[seat] = color; }
   power(seat: number, id: PowerId): string | null {
     const e = this.guard(seat, 'aim');
     if (e) return e;
@@ -84,12 +91,11 @@ export class Match {
       if (r) return { err: r };
     }
     const elev = Math.min(MAX_ELEV, Math.max(min, i.elev)), pw = i.power ?? null;
-    const input = { dir: i.dir, elev, ox: i.ox, oy: i.oy, power: Math.min(1, i.force) };
-    const s = strike(T, input, { vmax: MAX_CUE_SPEED * (pw === 'estilingue' ? 1.2 : 1), safe: safeZone(this.chalk[seat], pw === 'giz') });
+    const cs = cueSetup(i, elev, this.chalk[seat], pw), s = strike(T, cs.input, cs.lim);
     const mods: Mods = { ...(pw === 'freio' && { brake: this.mod.legal(g, i.call) }), ...(pw === 'borracha' && { rubber: true }) }, before = g.balls.map((b) => ({ ...b }));
     const timeline = simulate(T, before, s, { mods });
     this.simulating = true; this.rev++;
-    this.chalk[seat] = Math.max(0, this.chalk[seat] - CHALK_LOSS);
+    if (pw !== 'giz') this.chalk[seat] = chalkAfter(this.chalk[seat], Math.hypot(i.ox, i.oy));
     const rec: ShotRecord = { table: g.table, mode: g.mode, before, strike: s, mods, dir: i.dir, elev, seat, by: this.names[seat] ?? '', score: 0, label: '', final: timeline.final };
     this.pending = { timeline, before, rec, intent: i, elev };
     return this.pending;

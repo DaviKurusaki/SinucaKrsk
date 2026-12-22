@@ -74,3 +74,30 @@ test('personagem: mudar, sortear, desfazer, guardar e manter ao recarregar', asy
 test('dez reinícios não acumulam geometria nem texturas', async ({ page }) => {
   await page.goto('/?diag=1&gfx=diag'); await page.waitForFunction(() => (window as Sk).__sk && !document.getElementById('load')); const mem: Sk[] = []; for (let i = 0; i < 10; i++) { await run(page, `__sk.app.sc.cfg.room=${i % 3}; __sk.app.startLocal(true)`); await page.waitForTimeout(1200); const s = await st(page); mem.push({ i, geo: s.stats.geo, tex: s.stats.tex, heapMB: Math.round((s.heap ?? 0) / 1048576) }); await run(page, `__sk.app.leave()`); await page.waitForTimeout(150); } console.table(mem); expect(mem[9].geo).toBeLessThanOrEqual(mem[0].geo * 1.15 + 5); expect(mem[9].tex).toBeLessThanOrEqual(mem[0].tex * 1.15 + 5);
 });
+
+test('o caminho do bot nunca atravessa a mesa', async ({ page }) => {
+  await page.goto('/?diag=1&gfx=diag'); await page.waitForFunction(() => (window as Sk).__sk && !document.getElementById('load'));
+  const r = await page.evaluate(() => {
+    const w = (window as Sk).__sk.app.world, S = w.spec, L = S.length / 2 + S.railWidth, W = S.width / 2 + S.railWidth, P = (x: number, z: number) => w.room.clock.clone().set(x, 0, z); let bad = 0, n = 0;
+    const at = (i: number) => { const a = i * 0.7391, k = 1 + (i % 7) * 0.05; const x = Math.cos(a) * 9, z = Math.sin(a) * 9, f = Math.min((L + 0.14) / Math.abs(x), (W + 0.14) / Math.abs(z)); return P(x * f * k, z * f * k); };
+    for (let i = 0; i < 300; i++) { let q = at(i); for (const k of w.route(q, at(i * 3 + 5))) { for (let j = 0; j <= 80; j++) { const a = q.clone().lerp(k, j / 80); if (Math.abs(a.x) < L && Math.abs(a.z) < W) { bad++; break; } } q = k; n++; } } return { bad, n };
+  });
+  expect(r.n).toBeGreaterThan(299); expect(r.bad).toBe(0);
+});
+
+test('cerveja: pegar, beber e apoiar na tabela antes de mirar; giz branco na sola', async ({ page }) => {
+  await noLock(page); await page.goto('/?diag=1&gfx=diag'); await page.waitForFunction(() => (window as Sk).__sk && !document.getElementById('load')); await run(page, `__sk.app.startSolo('treino')`); await page.mouse.click(480, 300); await until(page, (s) => s.mode === 'jogo', 'treino aberto');
+  const beer = () => page.evaluate(() => (window as Sk).__sk.app.self.beer), idle = () => expect.poll(() => page.evaluate(() => !(window as Sk).__sk.app.player.act), { message: 'terminou a animação' }).toBe(true);
+  await run(page, `(()=>{const a=__sk.app,p=a.player,F=a.world.room.fridge;p.pos.set(F.stand.x,0,F.stand.z);p.yaw=F.yaw+Math.PI;p.pitch=-.1})()`); await expect(page.getByText('Pegar uma cerveja')).toBeVisible(); await page.keyboard.press('e'); await expect.poll(async () => (await beer())?.w).toBe('mao'); await idle();
+  await page.keyboard.press('h'); await expect.poll(async () => (await beer()).f).toBeLessThan(0.9); await idle();
+  await run(page, `(()=>{const a=__sk.app,p=a.player,S=a.world.spec;p.pos.set(-.6,0,S.width/2+S.railWidth+.35);p.yaw=Math.PI;p.pitch=-.4})()`);
+  await page.mouse.click(480, 300, { button: 'right' }); await expect(page.getByText('Apoie a garrafa na tabela para jogar')).toBeVisible(); expect((await st(page)).body).toBe('livre');
+  await expect(page.locator('#prompt')).toContainText('Apoiar a garrafa na tabela'); await page.keyboard.press('e'); await expect.poll(async () => (await beer()).w).toBe('mesa'); await idle();
+  await page.keyboard.press('j'); await page.keyboard.press('g'); await expect.poll(async () => (await st(page)).m.chalkC[0]).toBe(1); await idle();
+  await page.mouse.click(480, 300, { button: 'right' }); await until(page, (s) => s.body === 'mirando', 'mira com a garrafa apoiada');
+});
+
+test('criação do personagem: o corpo aparece e o espelho reflete', async ({ page }) => {
+  await page.goto('/?diag=1'); await page.waitForFunction(() => (window as Sk).__sk && !document.getElementById('load')); await page.getByRole('button', { name: 'Personagem', exact: true }).click(); await page.getByRole('button', { name: 'No espelho' }).click();
+  await expect.poll(() => page.evaluate(() => { const a = (window as Sk).__sk.app; return { corpo: a.self.av.meshes.every((m: Sk) => m.visible), espelho: a.world.mirror.userData.r?.visible ?? null }; }), { message: 'corpo e espelho visíveis' }).toEqual({ corpo: true, espelho: true });
+});

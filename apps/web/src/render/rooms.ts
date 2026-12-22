@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { rng } from '@krsk/physics';
 import { Builder, GFX, boxUV, freshRoom, matte as std, type V3 } from './build.ts';
 import { canvas, hydraulic, label, plaster, planks, tex, wood } from './tex.ts';
-import type { Lamp } from './props.ts';
+import { beerLabel, bottleGeo, type Lamp } from './props.ts';
 import type { TableStyle } from './table3d.ts';
 
 export interface Box { x0: number; z0: number; x1: number; z1: number }
@@ -11,11 +11,11 @@ export interface Seat { x: number; y: number; z: number; yaw: number }
 export interface Room {
   id: number; name: string; group: THREE.Group; boxes: Box[]; seats: Seat[]; bounds: Box; floor(x: number, z: number): number;
   table: TableStyle; lamp: Lamp; lights: THREE.Light[]; key: THREE.SpotLight; board: THREE.CanvasTexture; drawBoard(lines: BoardData): void;
-  clock: THREE.Vector3; setClock(min: number): void; mirror: { pos: THREE.Vector3; yaw: number; w: number; h: number }; music: THREE.Vector3; rack: THREE.Vector3; rain?: THREE.Vector3;
+  clock: THREE.Vector3; setClock(min: number): void; mirror: { pos: THREE.Vector3; yaw: number; w: number; h: number }; music: THREE.Vector3; rack: THREE.Vector3; fridge: Fridge; rain?: THREE.Vector3;
   update(t: number, dt: number, streak: number): void; exposure: number; fog?: THREE.Fog;
 }
 export interface BoardData { title: string; a: string; b: string; sa: string; sb: string; foot: string; best?: string }
-export const ROOM_NAMES = ['Última Ficha', 'Cobertura 019', 'Clube Meia-Noite'];
+export const ROOM_NAMES = ['Última Ficha', 'Cobertura 019', 'Clube Meia-Noite', 'Parts Seals'];
 const X = 5.4, Z = 4.4;
 
 const glowTex = () => tex(canvas(128, 128, (c) => { const g = c.createRadialGradient(64, 64, 4, 64, 64, 63); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.4, 'rgba(255,255,255,.28)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); }), null);
@@ -78,6 +78,28 @@ function cueRack(b: Builder, m: THREE.Material, p: V3, yaw: number) {
   b.box(m, [0.7, 0.07, 0.09], at(0, 0.35, 0.045), [0, yaw, 0], 0.008); b.box(m, [0.7, 0.06, 0.08], at(0, 1.45, 0.04), [0, yaw, 0], 0.008);
   for (let i = 0; i < 5; i++) { const x = -0.26 + i * 0.13; b.cyl(cue, 0.0065, 0.0102, 0.75, at(x, 1.46, 0.055), [0, 0, 0], 10); b.cyl(butt, 0.0105, 0.0145, 0.7, at(x, 0.735, 0.055), [0, 0, 0], 10); }
 }
+export interface Fridge { pos: THREE.Vector3; yaw: number; /** Ponto onde o jogador para, puxador e lugar da garrafa. */ stand: THREE.Vector3; handle: THREE.Vector3; slot: THREE.Vector3; door: THREE.Group; pick: THREE.Object3D }
+/** Geladeira de cerveja com porta de vidro que abre. A frente fica virada para `yaw`. */
+function fridge(x: number, z: number, yaw: number, shell: THREE.Material, title: string, ink: string, paper: string): { g: THREE.Group; f: Fridge } {
+  const g = new THREE.Group(), b = new Builder(), W = 0.68, D = 0.6, H = 1.92, F = D / 2, t = 0.035, lo = 0.3, hi = 1.62, inner = std({ color: '#e6ecee', roughness: 0.5 }), glow = std({ color: '#d5ecf4', emissive: '#bfe2ff', emissiveIntensity: 0.55 }), rack = std({ color: '#b9c1c4', metalness: 0.7, roughness: 0.35 }), black = std({ color: '#15171a', roughness: 0.6 });
+  g.position.set(x, 0, z); g.rotation.y = yaw;
+  b.box(shell, [W, H, t], [0, H / 2, -F + t / 2]); for (const s of [-1, 1]) b.box(shell, [t, H, D - 0.05], [s * (W - t) / 2, H / 2, -0.025], [0, 0, 0], 0.006);
+  b.box(shell, [W, lo, D - 0.05], [0, lo / 2, -0.025]); b.box(shell, [W, H - hi, D - 0.05], [0, (H + hi) / 2, -0.025], [0, 0, 0], 0.01); for (let i = 0; i < 5; i++) b.box(black, [W - 0.14, 0.012, 0.006], [0, 0.07 + i * 0.035, F - 0.049]);
+  b.box(glow, [W - 2 * t, hi - lo, 0.006], [0, (lo + hi) / 2, -F + t + 0.004]); for (const s of [-1, 1]) b.box(inner, [0.004, hi - lo, D - 0.09], [s * (W / 2 - t - 0.002), (lo + hi) / 2, -0.02]); b.box(inner, [W - 2 * t, 0.004, D - 0.09], [0, lo + 0.003, -0.02]);
+  b.add(std({ map: tex(label(512, 96, paper, (c) => { c.fillStyle = ink; c.font = '56px Bevan'; c.textAlign = 'center'; c.fillText(title, 256, 68, 480); }), null), emissive: '#fff', emissiveIntensity: 0.06 }), new THREE.PlaneGeometry(0.6, 0.12), [0, 1.77, F - 0.0485]);
+  const glass = std({ color: '#3f1d07', roughness: 0.42 }), cap = std({ color: '#c9a640', metalness: 0.7, roughness: 0.4 }), paperM = std({ map: beerLabel(), roughness: 0.8 }), geo = bottleGeo(10), lab = new THREE.CylinderGeometry(0.0309, 0.0309, 0.062, 10, 1, true), sx = -0.13, sz = 0.1, sy = 1.13;
+  const beer = (q: Builder, bx: number, by: number, bz: number) => { q.add(glass, geo, [bx, by, bz]); q.add(paperM, lab, [bx, by + 0.072, bz], [0, bx * 9, 0]); q.cyl(cap, 0.0145, 0.0145, 0.007, [bx, by + 0.229, bz], [0, 0, 0], 8); };
+  for (const y of [0.31, 0.72, 1.13]) { if (y > 0.4) for (let i = 0; i < 9; i++) b.cyl(rack, 0.003, 0.003, W - 2 * t, [0, y - 0.004, -0.2 + i * 0.05], [0, 0, Math.PI / 2], 5); for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) { const bx = -0.23 + i * 0.1 - 0, bz = 0.1 - r * 0.12; if (y === sy && r === 0 && i === 1) continue; beer(b, bx, y, bz); } }
+  g.add(b.build({ cast: false, receive: false }));
+  const pb = new Builder(); beer(pb, sx, sy, sz); const pick = pb.build({ cast: false, receive: false }); g.add(pick);
+  // porta: gira pela dobradiça da direita de quem olha
+  const door = new THREE.Group(), d = new Builder(), w = W - 0.01, y0 = lo - 0.01, y1 = hi + 0.02, my = (y0 + y1) / 2; door.position.set(w / 2, 0, F - 0.045);
+  for (const s of [0, 1]) d.box(black, [0.05, y1 - y0, 0.04], [-0.025 - s * (w - 0.05), my, 0.022], [0, 0, 0], 0.006); for (const y of [y0 + 0.025, y1 - 0.025]) d.box(black, [w, 0.05, 0.04], [-w / 2, y, 0.022], [0, 0, 0], 0.006);
+  d.box(rack, [0.02, 0.42, 0.02], [-w + 0.025, 1.05, 0.075], [0, 0, 0], 0.008); for (const s of [-1, 1]) d.box(rack, [0.016, 0.016, 0.04], [-w + 0.025, 1.05 + s * 0.18, 0.055]); door.add(d.build({ cast: false, receive: false }));
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.1, y1 - y0 - 0.1), new THREE.MeshStandardMaterial({ color: '#bfe0ea', transparent: true, opacity: 0.14, roughness: 0.05, depthWrite: false, side: THREE.DoubleSide })); pane.position.set(-w / 2, my, 0.022); door.add(pane); g.add(door);
+  g.updateMatrixWorld(true); const at = (a: number, c: number, e: number) => new THREE.Vector3(a, c, e).applyMatrix4(g.matrixWorld);
+  return { g, f: { pos: at(0, 1.1, F), yaw, stand: at(-0.2, 0, F + 0.4), handle: at(-w / 2 + 0.025, 1.05, F + 0.05), slot: at(sx, sy, sz), door, pick } };
+}
 const frame = (b: Builder, wm: THREE.Material, c: HTMLCanvasElement, w: number, h: number, p: V3, yaw: number) => { b.box(wm, [w + 0.06, h + 0.06, 0.025], p, [0, yaw, 0], 0.006); b.add(std({ map: tex(c, null), roughness: 0.7 }), new THREE.PlaneGeometry(w, h), [p[0] + Math.sin(yaw) * 0.0135, p[1], p[2] + Math.cos(yaw) * 0.0135], [0, yaw, 0]); };
 const poster = (a: string, bg: string, t1: string, t2: string) => label(256, 360, bg, (c) => { c.fillStyle = a; c.beginPath(); c.arc(128, 150, 82, 0, 7); c.fill(); c.fillStyle = bg; c.beginPath(); c.arc(128, 150, 36, 0, 7); c.fill(); c.fillStyle = '#efe6cf'; c.textAlign = 'center'; c.font = '34px Bevan, serif'; c.fillText(t1, 128, 285, 230); c.font = '600 22px "Barlow Semi Condensed"'; c.fillText(t2, 128, 322, 230); });
 
@@ -88,7 +110,7 @@ export function buildRoom(id: number, shadowSize: number, tableTop: number, snoo
   const lampLen = snooker ? 1.25 : 0.95, lampY = tableTop + 0.93;
   const lampOf = (half: [number, number], color: string, y: number, tubes: number): Lamp => ({ pos: new THREE.Vector3(0, y, 0), half: new THREE.Vector2(...half), color: new THREE.Color(color), tubes });
 
-  const made = id === 0 ? ultimaFicha() : id === 1 ? cobertura() : clube();
+  const made = id === 0 ? ultimaFicha() : id === 1 ? cobertura() : id === 2 ? clube() : partsSeals();
   if (snooker) { made.key.angle = 1.26; made.key.penumbra = 0.55; made.key.intensity *= 1.45; made.key.decay = 1.35; }
   return made;
 
@@ -103,8 +125,7 @@ export function buildRoom(id: number, shadowSize: number, tableTop: number, snoo
     for (let s = 0; s < 3; s++) { b.box(woodM, [4.2, 0.03, 0.2], [-1.6, 1.5 + s * 0.42, -4.28], [0, 0, 0], 0.005); bottles(b, 3 + s, 1.515 + s * 0.42, -3.6, 0.4, -4.28); }
     b.box(std({ color: '#7d8688', roughness: 0.15, metalness: 0.9 }), [4.2, 1.35, 0.01], [-1.6, 2.0, -4.385]);
     // geladeira de cerveja
-    b.box(red, [0.7, 1.95, 0.62], [1.35, 0.975, -4.0], [0, 0, 0], 0.03); b.box(std({ color: '#cfe3ea', emissive: '#bfe2ff', emissiveIntensity: 0.55, roughness: 0.1 }), [0.54, 1.3, 0.01], [1.35, 1.0, -3.685]); bottles(b, 21, 0.45, 1.12, 1.6, -3.67); bottles(b, 22, 0.85, 1.12, 1.6, -3.67); bottles(b, 23, 1.25, 1.12, 1.6, -3.67); solid(1.35, -4.0, 0.75, 0.75);
-    b.add(std({ map: tex(label(512, 96, '#efe6cf', (c) => { c.fillStyle = '#8e1f1a'; c.font = '58px Bevan'; c.textAlign = 'center'; c.fillText('BEM GELADA', 256, 68, 480); }), null), emissive: '#fff', emissiveIntensity: 0.05 }), new THREE.PlaneGeometry(0.62, 0.12), [1.35, 1.82, -3.684]);
+    const fz = fridge(1.35, -4.0, 0, red, 'BEM GELADA', '#8e1f1a', '#efe6cf'); g.add(fz.g); solid(1.35, -4.0, 0.72, 0.7);
     // banquetas do balcão
     for (const x of [-3.2, -2.3, -1.4, -0.5]) { b.lathe(steel, [[0, 0], [0.19, 0], [0.19, 0.015], [0.03, 0.04], [0.022, 0.7], [0.05, 0.72]], [x, 0, -2.86], 20); b.lathe(red, [[0, 0.72], [0.17, 0.72], [0.185, 0.745], [0.175, 0.785], [0, 0.795]], [x, 0, -2.86], 24); solid(x, -2.86, 0.3, 0.3); seats.push({ x, y: 0.79, z: -2.86, yaw: 0 }); }
     // mesinhas de lata amarelas com cadeiras
@@ -139,7 +160,7 @@ export function buildRoom(id: number, shadowSize: number, tableTop: number, snoo
     const ck = wallClock('#e9dfc4', '#2a1a10'); ck.g.position.set(3.35, 2.25, Z - 0.04); ck.g.rotation.y = Math.PI; g.add(ck.g);
     const key = keyLight('#ffd9a0', 18, lampY - 0.03, 1.12, shadowSize), l1 = new THREE.PointLight('#ff9d4a', 7, 7, 1.8), l2 = new THREE.PointLight('#5f95ff', 9, 6.5, 1.7), l3 = new THREE.PointLight('#ffca86', 6, 6, 1.8); l1.position.set(-1.6, 2.5, -3.2); l2.position.set(-4.6, 1.95, 0.6); l3.position.set(3.6, 2.6, 0.4);
     const amb = new THREE.HemisphereLight('#a3b2cc', '#6a4a30', 0.8); g.add(halo('#ffcf8a', 1.1, [-1.6, 2.6, -3.9], 0.25), halo('#5f8dff', 2.6, [-X + 0.3, 1.95, 0.6], 0.2));
-    return { ...common, table: { cloth: '#1d6b3c', woodDark: '#2a1008', woodLight: '#7d3c1a', metal: '#b08a3a', metalRough: 0.35, legs: 'torneado' }, lamp: lampOf([lampLen, 0.12], '#ffe2b0', lampY, 2), lights: [key, l1, l2, l3, amb], key, board: bd.t, drawBoard: bd.draw, floor: () => 0, clock: ck.g.position, setClock: ck.set, mirror: { pos: new THREE.Vector3(-1.35, 1.12, Z - 0.03), yaw: Math.PI, w: 0.95, h: 1.95 }, rain: wm.position, exposure: 1.05, update: (t, dt) => { win.uniforms.t.value = t; fan.rotation.y += dt * 4.2; } };
+    return { ...common, fridge: fz.f, table: { cloth: '#1d6b3c', woodDark: '#2a1008', woodLight: '#7d3c1a', metal: '#b08a3a', metalRough: 0.35, legs: 'torneado' }, lamp: lampOf([lampLen, 0.12], '#ffe2b0', lampY, 2), lights: [key, l1, l2, l3, amb], key, board: bd.t, drawBoard: bd.draw, floor: () => 0, clock: ck.g.position, setClock: ck.set, mirror: { pos: new THREE.Vector3(-1.35, 1.12, Z - 0.03), yaw: Math.PI, w: 0.95, h: 1.95 }, rain: wm.position, exposure: 1.05, update: (t, dt) => { win.uniforms.t.value = t; fan.rotation.y += dt * 4.2; } };
   }
   // ------------------------------------------------------------------ Cobertura 019
   function cobertura(): Room {
@@ -163,6 +184,7 @@ export function buildRoom(id: number, shadowSize: number, tableTop: number, snoo
     plant(-4.95, -3.9, 1.25); plant(4.9, 3.9, 1.35); plant(4.95, -3.95, 0.95);
     frame(b, black, canvas(512, 340, (c) => { const cs = ['#24476f', '#d8d2c2', '#b8924a', '#141a22', '#5f7f9f']; c.fillStyle = '#d8d2c2'; c.fillRect(0, 0, 512, 340); for (let i = 0; i < 9; i++) { c.fillStyle = cs[i % 5]; c.beginPath(); c.arc(60 + ((i * 137) % 400), 60 + ((i * 89) % 230), 30 + ((i * 41) % 70), 0, i % 2 ? 7 : 3.14); c.fill(); } }), 1.5, 1.0, [-X + 0.03, 2.0, 1.6], Math.PI / 2);
     cueRack(b, woodM, [-3.4, 0, Z - 0.02], Math.PI); common.rack.set(-3.4, 1, Z - 0.2); common.music.set(-4.9, 1.2, -0.9); b.box(black, [0.18, 0.28, 0.16], [-4.95, 1.23, -0.85], [0, 0, 0], 0.02);
+    const fz = fridge(-5.05, -3.24, Math.PI / 2, black, 'RESERVA 019', '#15110e', '#c29a52'); g.add(fz.g); solid(-5.05, -3.24, 0.7, 0.72);
     // luminária linear de latão
     b.box(brass, [lampLen * 2 + 0.06, 0.07, 0.12], [0, lampY + 0.045, 0], [0, 0, 0], 0.008); b.add(new THREE.MeshBasicMaterial({ color: '#fff3dd' }), new THREE.PlaneGeometry(lampLen * 2, 0.09), [0, lampY + 0.008, 0], [Math.PI / 2, 0, 0]); for (const s of [-1, 1]) b.cyl(black, 0.003, 0.003, H - lampY, [s * lampLen * 0.8, (H + lampY) / 2, 0], [0, 0, 0], 6);
     for (let i = 0; i < 4; i++) b.box(conc, [X * 2, 0.22, 0.2], [0, H - 0.11, -3.2 + i * 2.1]);
@@ -173,7 +195,7 @@ export function buildRoom(id: number, shadowSize: number, tableTop: number, snoo
     const ck = wallClock('#1b1e22', '#d9b25a'); ck.g.position.set(-X + 0.05, 2.35, -0.25); ck.g.rotation.y = Math.PI / 2; g.add(ck.g);
     const key = keyLight('#fff0d8', 16, lampY, 1.12, shadowSize), l1 = new THREE.DirectionalLight('#ff9a6a', 0.55), l2 = new THREE.PointLight('#ffd7a0', 13, 7, 1.6), l3 = new THREE.PointLight('#6f8fd8', 8, 8, 1.6); l1.position.set(6, 3, -7); l2.position.set(-4.4, 2.3, 1.2); l3.position.set(3, 2.4, -3);
     const amb = new THREE.HemisphereLight('#b3bcd8', '#5a4c40', 1.25);
-    return { ...common, table: { cloth: '#1f4f8f', woodDark: '#15110e', woodLight: '#3d3026', metal: '#c29a52', metalRough: 0.36, legs: 'laje' }, lamp: lampOf([lampLen, 0.05], '#fff1da', lampY, 1), lights: [key, l1, l2, l3, amb], key, board: bd.t, drawBoard: bd.draw, floor: () => 0, clock: ck.g.position, setClock: ck.set, mirror: { pos: new THREE.Vector3(-1.75, 1.12, Z - 0.03), yaw: Math.PI, w: 0.95, h: 1.95 }, exposure: 1.0, update: (t) => { sky.uniforms.t.value = t; } };
+    return { ...common, fridge: fz.f, table: { cloth: '#1f4f8f', woodDark: '#15110e', woodLight: '#3d3026', metal: '#c29a52', metalRough: 0.36, legs: 'laje' }, lamp: lampOf([lampLen, 0.05], '#fff1da', lampY, 1), lights: [key, l1, l2, l3, amb], key, board: bd.t, drawBoard: bd.draw, floor: () => 0, clock: ck.g.position, setClock: ck.set, mirror: { pos: new THREE.Vector3(-1.75, 1.12, Z - 0.03), yaw: Math.PI, w: 0.95, h: 1.95 }, exposure: 1.0, update: (t) => { sky.uniforms.t.value = t; } };
   }
   // ------------------------------------------------------------------ Clube Meia-Noite
   function clube(): Room {
@@ -192,6 +214,7 @@ export function buildRoom(id: number, shadowSize: number, tableTop: number, snoo
     b.box(woodM, [0.42, 2.0, 1.1], [5.08, 1.0, 1.2], [0, 0, 0], 0.01); solid(5.08, 1.2, 0.5, 1.1); b.box(std({ color: '#ffe0a0', emissive: '#ffbf6a', emissiveIntensity: 0.5, roughness: 0.4 }), [0.01, 1.5, 0.94], [4.868, 1.15, 1.2]);
     for (let s = 0; s < 3; s++) for (let i = 0; i < 3; i++) { const h = 0.16 + ((s * 3 + i) % 4) * 0.045; b.lathe(brass, [[0, 0], [0.05, 0], [0.05, 0.025], [0.014, 0.05], [0.014, h * 0.45], [0.055, h * 0.7], [0.062, h], [0.05, h], [0, h * 0.75]], [4.82, 0.55 + s * 0.45, 0.9 + i * 0.3], 18); b.box(black, [0.12, 0.012, 0.94], [4.82, 0.545 + s * 0.45, 1.2]); }
     cueRack(b, woodM, [-X + 0.02, 0, 1.4], Math.PI / 2); common.rack.set(-X + 0.2, 1, 1.4); common.music.set(0, 2.6, -4);
+    const fz = fridge(5.05, 2.32, -Math.PI / 2, black, 'MEIA-NOITE', '#ff5a86', '#1a1014'); g.add(fz.g); solid(5.05, 2.32, 0.7, 0.72);
     // refletores de torneio e letreiro
     for (const x of [-3.5, 0, 3.5]) { b.box(black, [0.07, 0.07, Z * 1.8], [x, H - 0.1, 0]); }
     b.box(black, [lampLen * 2 + 0.5, 0.05, 1.0], [0, lampY + 0.09, 0], [0, 0, 0], 0.01); for (let i = 0; i < 3; i++) b.add(new THREE.MeshBasicMaterial({ color: '#fff6e6' }), new THREE.PlaneGeometry(lampLen * 2 + 0.3, 0.14), [0, lampY + 0.062, (i - 1) * 0.3], [Math.PI / 2, 0, 0]); for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.cyl(black, 0.006, 0.006, H - lampY - 0.1, [sx * lampLen, (H + lampY + 0.1) / 2, sz * 0.4], [0, 0, 0], 6);
@@ -203,8 +226,46 @@ export function buildRoom(id: number, shadowSize: number, tableTop: number, snoo
     const ck = wallClock('#e8dfc8', '#1a1014'); ck.g.position.set(X - 0.05, 2.35, -0.05); ck.g.rotation.y = -Math.PI / 2; g.add(ck.g);
     const key = keyLight('#fff1dc', 30, lampY + 0.05, 1.05, shadowSize), l1 = new THREE.PointLight('#ffb870', 10, 7, 1.6), l2 = new THREE.PointLight('#ff9a60', 12, 7.5, 1.6); l1.position.set(4.3, 1.9, 1.2); l2.position.set(-3.6, 2.4, 2.6);
     const amb = new THREE.HemisphereLight('#8a78a8', '#5a3626', 2.4), col = new THREE.Color();
-    return { ...common, table: { cloth: '#176a55', woodDark: '#120a08', woodLight: '#43200f', metal: '#a8843c', metalRough: 0.3, legs: 'torneio' }, lamp: lampOf([lampLen + 0.15, 0.4], '#fff3e0', lampY + 0.06, 3), lights: [key, nl, l1, l2, amb], key, board: bd.t, drawBoard: bd.draw, floor: (x, z) => (Math.abs(x) < 4.2 ? (z > 3.855 ? 0.36 : z > 2.925 ? 0.18 : 0) : 0), clock: ck.g.position, setClock: ck.set, mirror: { pos: new THREE.Vector3(-X + 0.03, 1.12, 2.45), yaw: Math.PI / 2, w: 0.95, h: 1.95 }, exposure: 1.05,
+    return { ...common, fridge: fz.f, table: { cloth: '#176a55', woodDark: '#120a08', woodLight: '#43200f', metal: '#a8843c', metalRough: 0.3, legs: 'torneio' }, lamp: lampOf([lampLen + 0.15, 0.4], '#fff3e0', lampY + 0.06, 3), lights: [key, nl, l1, l2, amb], key, board: bd.t, drawBoard: bd.draw, floor: (x, z) => (Math.abs(x) < 4.2 ? (z > 3.855 ? 0.36 : z > 2.925 ? 0.18 : 0) : 0), clock: ck.g.position, setClock: ck.set, mirror: { pos: new THREE.Vector3(-X + 0.03, 1.12, 2.45), yaw: Math.PI / 2, w: 0.95, h: 1.95 }, exposure: 1.05,
       update: (t, _dt, streak) => { const k = Math.min(1, streak / 4), p = 0.85 + 0.15 * Math.sin(t * (1.2 + k * 3)); col.setHSL((0.955 + k * 0.17) % 1, 1, 0.62).multiplyScalar(p); neonM.color.copy(col); nl.color.copy(col); nl.intensity = 9 * p * (1 + k * 0.6); } };
+  }
+
+  // ------------------------------------------------------------------ Parts Seals
+  /** Primeira versão, a partir do nome: loja de vedações com balcão, gaveteiro e anéis. Espera as referências do dono. */
+  function partsSeals(): Room {
+    const H = 3.2, fl = plaster('#5b6267', '#474d52', 0.6, 31), wl = plaster('#dcdcd4', '#b9b9b0', 0.45, 32), wd = wood('#4a3422', '#a07a50', 33);
+    const woodM = std({ map: tex(wd.map), roughness: 0.55 }), navy = std({ color: '#16294a', roughness: 0.5 }), orange = std({ color: '#d9601f', roughness: 0.5 }), steel = std({ color: '#a4abb0', metalness: 0.85, roughness: 0.35 }), grey = std({ color: '#6d757b', roughness: 0.6 }), rubber = std({ color: '#17181a', roughness: 0.75 }), green = std({ color: '#2f6b45', roughness: 0.7 }), viton = std({ color: '#6b2f1c', roughness: 0.7 }), ptfe = std({ color: '#eeece4', roughness: 0.5 }), card = std({ color: '#b08a5a', roughness: 0.95 }), brass = std({ color: '#b8924a', metalness: 0.9, roughness: 0.32 });
+    const r = rng(19), seals = [rubber, rubber, green, viton, ptfe, orange];
+    // faixa azul e laranja que corre pelas paredes
+    for (const [w, p, yaw] of [[X * 2, [0, 0, -Z + 0.008], 0], [Z * 2, [-X + 0.008, 0, 0], Math.PI / 2], [Z * 2, [X - 0.008, 0, 0], -Math.PI / 2], [X * 2, [0, 0, Z - 0.008], Math.PI]] as [number, V3, number][]) { b.box(navy, [w, 1.02, 0.014], [p[0], 0.51, p[2]], [0, yaw, 0]); b.box(orange, [w, 0.06, 0.018], [p[0], 1.05, p[2]], [0, yaw, 0]); }
+    // balcão de atendimento com tampo de aço e anéis expostos
+    b.box(navy, [4.2, 1.0, 0.5], [-1.7, 0.5, -3.45], [0, 0, 0], 0.01); b.box(steel, [4.35, 0.04, 0.62], [-1.7, 1.02, -3.45], [0, 0, 0], 0.01); b.box(orange, [4.2, 0.09, 0.012], [-1.7, 0.82, -3.195]); solid(-1.7, -3.75, 4.35, 1.3);
+    for (let i = 0; i < 15; i++) { const R = 0.03 + r() * 0.05; b.add(seals[Math.floor(r() * 6)], new THREE.TorusGeometry(R, 0.004 + R * 0.09, 8, 28), [-3.2 + i * 0.15 + r() * 0.04, 1.048, -3.55 + r() * 0.2], [Math.PI / 2, 0, 0]); }
+    b.box(rubber, [0.4, 0.26, 0.03], [-0.35, 1.23, -3.5], [-0.12, 0.35, 0], 0.01); b.box(rubber, [0.2, 0.012, 0.16], [-0.35, 1.047, -3.5]); b.box(grey, [0.36, 0.015, 0.13], [-0.42, 1.05, -3.3], [0, 0.35, 0], 0.004);
+    // gaveteiro de peças na parede do fundo
+    const nx = 22, ny = 9; b.box(grey, [4.2, 1.36, 0.16], [-1.7, 1.98, -4.31], [0, 0, 0], 0.01); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const px = -1.7 + (i - (nx - 1) / 2) * 0.187, py = 1.98 + (j - (ny - 1) / 2) * 0.147; b.box((i * 7 + j * 3) % 11 === 0 ? orange : (i + j * 5) % 7 === 0 ? ptfe : navy, [0.172, 0.13, 0.02], [px, py, -4.222]); b.box(steel, [0.05, 0.012, 0.014], [px, py - 0.03, -4.206]); }
+    // painel com vedações penduradas (parede direita)
+    b.box(woodM, [0.03, 1.5, 2.6], [X - 0.03, 1.95, 0.9], [0, 0, 0], 0.005); for (let i = 0; i < 10; i++) for (let j = 0; j < 5; j++) { const R = 0.045 + r() * 0.055, z0 = -0.25 + i * 0.255, y0 = 2.55 - j * 0.29; b.cyl(steel, 0.004, 0.004, 0.06, [X - 0.07, y0, z0], [0, 0, Math.PI / 2], 6); const m = seals[Math.floor(r() * 6)]; for (let k = 0; k < 2; k++) b.add(m, new THREE.TorusGeometry(R, 0.005 + R * 0.1, 8, 26), [X - 0.06 - k * 0.018, y0 - R + 0.006, z0], [0, Math.PI / 2, 0]); }
+    // estante de caixas (parede esquerda)
+    for (const z of [-3.0, -1.5, 0]) b.box(steel, [0.4, 2.2, 0.035], [-5.15, 1.1, z]); for (let s = 0; s < 5; s++) { b.box(steel, [0.42, 0.02, 3.0], [-5.15, 0.15 + s * 0.48, -1.5]); if (s < 4 || r() > 0) for (let z = -2.8; z < -0.15;) { const w = 0.2 + r() * 0.22, h = 0.16 + r() * 0.18; if (Math.abs(z + w / 2 + 1.5) > w / 2 + 0.03) { b.box(r() > 0.75 ? orange : card, [0.32, h, w - 0.03], [-5.13, 0.16 + s * 0.48 + h / 2, z + w / 2], [0, 0, 0], 0.004); b.box(ptfe, [0.004, h * 0.35, w * 0.5], [-4.968, 0.16 + s * 0.48 + h / 2, z + w / 2]); } z += w; } } solid(-5.15, -1.5, 0.5, 3.1);
+    // retentores gigantes de decoração, que servem de banco
+    for (const [x, z] of [[-4.6, 1.1], [-4.6, 2.1], [4.5, -1.4], [4.5, -2.4]]) { for (let k = 0; k < 3; k++) b.add(k === 1 ? orange : rubber, new THREE.TorusGeometry(0.21, 0.075, 12, 32), [x, 0.075 + k * 0.145, z], [Math.PI / 2, 0, 0]); b.cyl(navy, 0.24, 0.24, 0.04, [x, 0.455, z], [0, 0, 0], 28); solid(x, z, 0.5, 0.5); seats.push({ x, y: 0.48, z, yaw: x < 0 ? Math.PI / 2 : -Math.PI / 2 }); }
+    // bancada com prensa
+    b.box(woodM, [1.5, 0.06, 0.6], [4.1, 0.9, 3.95], [0, 0, 0], 0.01); for (const s of [-1, 1]) b.box(steel, [0.05, 0.88, 0.5], [4.1 + s * 0.68, 0.44, 3.95]); solid(4.1, 3.95, 1.5, 0.6); b.box(green, [0.26, 0.05, 0.26], [4.4, 0.955, 3.98]); b.box(green, [0.08, 0.55, 0.08], [4.4, 1.23, 4.08], [0, 0, 0], 0.01); b.box(green, [0.1, 0.1, 0.26], [4.4, 1.47, 3.99], [0, 0, 0], 0.01); b.cyl(steel, 0.022, 0.022, 0.3, [4.4, 1.32, 3.92]); b.cyl(steel, 0.008, 0.008, 0.34, [4.5, 1.5, 3.84], [0, 0, 1.0], 8); b.add(brass, new THREE.TorusGeometry(0.06, 0.014, 10, 28), [3.75, 0.945, 3.9], [Math.PI / 2, 0, 0]);
+    // letreiro
+    const sg = label(1024, 200, '#16294a', (c) => { c.fillStyle = '#d9601f'; c.fillRect(0, 176, 1024, 24); c.strokeStyle = '#d9601f'; c.lineWidth = 22; c.beginPath(); c.arc(104, 90, 54, 0, 7); c.stroke(); c.strokeStyle = '#f4f1e8'; c.lineWidth = 6; c.beginPath(); c.arc(104, 90, 32, 0, 7); c.stroke(); c.fillStyle = '#f4f1e8'; c.font = '104px Bevan, serif'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText('PARTS SEALS', 200, 96, 790); });
+    b.box(steel, [2.94, 0.62, 0.05], [2.9, 2.62, -Z + 0.05], [0, 0, 0], 0.01); b.add(std({ map: tex(sg, null), emissive: '#fff', emissiveMap: tex(sg, null), emissiveIntensity: 0.5 }), new THREE.PlaneGeometry(2.86, 0.56), [2.9, 2.62, -Z + 0.08]);
+    frame(b, steel, label(420, 280, '#f4f1e8', (c) => { c.strokeStyle = '#16294a'; c.lineWidth = 3; for (const [x, R] of [[110, 70], [300, 56]]) { c.beginPath(); c.arc(x, 130, R, 0, 7); c.stroke(); c.beginPath(); c.arc(x, 130, R * 0.7, 0, 7); c.stroke(); c.beginPath(); c.moveTo(x - R - 14, 130); c.lineTo(x + R + 14, 130); c.moveTo(x, 130 - R - 14); c.lineTo(x, 130 + R + 14); c.stroke(); } c.fillStyle = '#d9601f'; c.font = '600 24px "Barlow Semi Condensed"'; c.textAlign = 'center'; c.fillText('CORTE DO RETENTOR', 210, 252); }), 0.84, 0.56, [X - 0.02, 2.0, -1.9], -Math.PI / 2);
+    cueRack(b, woodM, [-3.6, 0, Z - 0.02], Math.PI); common.rack.set(-3.6, 1, Z - 0.2); b.box(orange, [0.4, 0.22, 0.16], [0.15, 1.15, -3.5], [0, -0.2, 0], 0.03); b.cyl(rubber, 0.07, 0.07, 0.01, [0.13, 1.15, -3.415], [Math.PI / 2, 0, -0.2], 22); common.music.set(0.15, 1.2, -3.4);
+    lampBody(b, lampLen, lampY, orange, steel, H); for (const z of [-2.6, 2.6]) { b.box(steel, [3.4, 0.05, 0.16], [0, H - 0.09, z]); b.add(new THREE.MeshBasicMaterial({ color: '#eef6ff' }), new THREE.PlaneGeometry(3.3, 0.1), [0, H - 0.116, z], [Math.PI / 2, 0, 0]); }
+    const fz = fridge(1.35, -4.0, 0, navy, 'BEM GELADA', '#f4f1e8', '#d9601f'); solid(1.35, -4.0, 0.72, 0.7);
+    shell({ group: g, boxes }, std({ map: tex(fl.map), normalMap: tex(fl.normal, [1, 1], false), normalScale: new THREE.Vector2(0.2, 0.2), roughness: 0.34 }), std({ map: tex(wl.map), roughness: 0.95 }), std({ color: '#8d9194', roughness: 1 }), H, 0.4);
+    g.add(b.build({ cast: false, receive: false }), fz.g);
+    const bd = board(1.75, 1.09, 'placa'); bd.m.position.set(1.4, 2.0, Z - 0.03); bd.m.rotation.y = Math.PI; g.add(bd.m); frameEdge(g, steel, 1.75, 1.09, bd.m);
+    const ck = wallClock('#f4f1e8', '#16294a'); ck.g.position.set(3.35, 2.35, Z - 0.04); ck.g.rotation.y = Math.PI; g.add(ck.g);
+    const key = keyLight('#fff0dc', 17, lampY - 0.03, 1.12, shadowSize), l1 = new THREE.PointLight('#e8f1ff', 8, 8, 1.7), l2 = new THREE.PointLight('#e8f1ff', 8, 8, 1.7), l3 = new THREE.PointLight('#ff9a55', 5, 6, 1.8); l1.position.set(0, 2.8, -2.6); l2.position.set(0, 2.8, 2.6); l3.position.set(3, 2.3, -3.4);
+    const amb = new THREE.HemisphereLight('#c6d2e2', '#5c5148', 0.9);
+    return { ...common, fridge: fz.f, table: { cloth: '#1f5f73', woodDark: '#1a1512', woodLight: '#5a4130', metal: '#b9c0c4', metalRough: 0.3, legs: 'laje' }, lamp: lampOf([lampLen, 0.12], '#fff0dc', lampY, 2), lights: [key, l1, l2, l3, amb], key, board: bd.t, drawBoard: bd.draw, floor: () => 0, clock: ck.g.position, setClock: ck.set, mirror: { pos: new THREE.Vector3(-1.35, 1.12, Z - 0.03), yaw: Math.PI, w: 0.95, h: 1.95 }, exposure: 1.0, update: () => {} };
   }
 }
 function frameEdge(g: THREE.Group, m: THREE.Material, w: number, h: number, at: THREE.Mesh) { const b = new Builder(); for (const s of [-1, 1]) { b.box(m, [w + 0.1, 0.05, 0.05], [0, s * (h / 2 + 0.02), 0], [0, 0, 0], 0.01); b.box(m, [0.05, h + 0.09, 0.05], [s * (w / 2 + 0.02), 0, 0], [0, 0, 0], 0.01); } const q = b.build(); q.position.copy(at.position); q.quaternion.copy(at.quaternion); g.add(q); }

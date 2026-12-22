@@ -2,7 +2,7 @@
 import { POOL9, SNOOKER12, type BallPos, type Key, type SimEvent } from '@krsk/physics';
 import { MODES, ONLINE_MODES, POWER_IDS, type DecisionOpt, type GameState, type MatchPublic, type Mode, type PowerId, type ShotRecord } from '@krsk/rules';
 
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 export const MAX_MSG = 4096;
 export const MAX_REPLAY = 64 * 1024;
 
@@ -29,23 +29,28 @@ const tryV = <T>(v: V<T>, x: unknown): T | null => { try { return v(x); } catch 
 
 // ---- personagem ----
 export const LOOK_OPTS = {
-  sex: 2, head: 4, hair: 7, beard: 4, brow: 3, glasses: 3, top: 3, pants: 2, shoes: 2, watch: 2, glove: 3, cueBody: 5, cueWrap: 4,
+  sex: 2, head: 4, hair: 7, beard: 4, brow: 3, glasses: 3, top: 3, pants: 2, shoes: 2, watch: 4, glove: 3, cueBody: 8, cueWrap: 6,
+  hat: 7, neck: 4, ear: 3, lens: 3, mark: 4, pattern: 6, tattoo: 3,
 } as const;
-export const LOOK_COLORS = ['skin', 'eye', 'hairC', 'topC', 'jacketC', 'pantsC', 'shoesC'] as const;
+export const LOOK_COLORS = ['skin', 'eye', 'hairC', 'topC', 'jacketC', 'pantsC', 'shoesC', 'patC', 'hatC'] as const;
 export const PALETTES: Record<(typeof LOOK_COLORS)[number], string[]> = {
   skin: ['#f3cdb0', '#e4b08c', '#cf9468', '#b37a50', '#8f5a38', '#6b402a', '#4a2c1e', '#33201a'],
-  eye: ['#3b2616', '#5d3d1f', '#6d7a3a', '#3f6b8c', '#74818c'],
-  hairC: ['#15110f', '#2e1d14', '#533220', '#8a5a2c', '#c79a55', '#8d2f1c', '#8b8a88', '#e6e3dc'],
-  topC: ['#e9e2d0', '#1d1f24', '#7c1f22', '#224a36', '#28406b', '#c98b2b', '#6b6f73', '#8a5e7e'],
-  jacketC: ['#3a2a20', '#16181c', '#5b1c1c', '#1f3d2f', '#23314f', '#b07a34', '#59606a', '#d8cfb8'],
-  pantsC: ['#1f2736', '#17181b', '#4b4136', '#6f6552', '#3a4a5e', '#5a2f28'],
-  shoesC: ['#1a1613', '#5a3620', '#d9d4c7', '#7c2222', '#2b3f5c'],
+  eye: ['#3b2616', '#5d3d1f', '#6d7a3a', '#3f6b8c', '#74818c', '#3f8f5a', '#8a5fb0'],
+  hairC: ['#15110f', '#2e1d14', '#533220', '#8a5a2c', '#c79a55', '#8d2f1c', '#8b8a88', '#e6e3dc', '#2f5fb0', '#c2407e', '#2f8f5b', '#6a3fa0'],
+  topC: ['#e9e2d0', '#1d1f24', '#7c1f22', '#224a36', '#28406b', '#c98b2b', '#6b6f73', '#8a5e7e', '#d9601f', '#1f8a8a', '#e3a9b8', '#b3141f'],
+  jacketC: ['#3a2a20', '#16181c', '#5b1c1c', '#1f3d2f', '#23314f', '#b07a34', '#59606a', '#d8cfb8', '#8e1f2c', '#2b6f77'],
+  pantsC: ['#1f2736', '#17181b', '#4b4136', '#6f6552', '#3a4a5e', '#5a2f28', '#cfc7b2', '#34503a'],
+  shoesC: ['#1a1613', '#5a3620', '#d9d4c7', '#7c2222', '#2b3f5c', '#c98b2b', '#2f6b4a'],
+  patC: ['#f1ead8', '#15171b', '#b3141f', '#1f5a3c', '#2a4a8a', '#e0a52e', '#d9601f', '#c2407e'],
+  hatC: ['#e8dcc0', '#17181c', '#5a3a22', '#7c1f22', '#1f4a36', '#28406b', '#6b6f73', '#d9601f'],
 };
 export type Look = { name: string; height: number; build: number; arms: number } & { -readonly [K in keyof typeof LOOK_OPTS]: number } & { [K in (typeof LOOK_COLORS)[number]]: number };
-export const DEFAULT_LOOK: Look = { name: 'Jogador', height: 1, build: 0.4, arms: 1, sex: 0, head: 0, hair: 1, beard: 0, brow: 1, glasses: 0, top: 2, pants: 0, shoes: 0, watch: 1, glove: 0, cueBody: 0, cueWrap: 0, skin: 2, eye: 0, hairC: 1, topC: 0, jacketC: 0, pantsC: 0, shoesC: 1 };
+export const DEFAULT_LOOK: Look = { name: 'Jogador', height: 1, build: 0.4, arms: 1, sex: 0, head: 0, hair: 1, beard: 0, brow: 1, glasses: 0, top: 2, pants: 0, shoes: 0, watch: 1, glove: 0, cueBody: 0, cueWrap: 0, skin: 2, eye: 0, hairC: 1, topC: 0, jacketC: 0, pantsC: 0, shoesC: 1, hat: 0, neck: 0, ear: 0, lens: 0, mark: 0, pattern: 0, tattoo: 0, patC: 0, hatC: 0 };
 const lookShape: Shape = { name: str(18, 1), height: num(0.88, 1.12), build: num(0, 1), arms: num(0.95, 1.05) };
 for (const k in LOOK_OPTS) lookShape[k] = int(0, LOOK_OPTS[k as keyof typeof LOOK_OPTS] - 1);
 for (const k of LOOK_COLORS) lookShape[k] = int(0, PALETTES[k].length - 1);
+/** Opções criadas depois da primeira versão: personagens salvos antes delas entram com o padrão, em vez de se perderem. */
+for (const k of ['hat', 'neck', 'ear', 'lens', 'mark', 'pattern', 'tattoo', 'patC', 'hatC'] as const) { const v = lookShape[k]; lookShape[k] = (x) => v(x ?? DEFAULT_LOOK[k]); }
 export const vLook = obj(lookShape) as unknown as V<Look>;
 export const parseLook = (x: unknown): Look | null => { const l = tryV(vLook, x); return l && { ...l, name: cleanName(l.name) || 'Jogador' }; };
 export const cleanName = (s: string) => s.normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 18);
@@ -59,15 +64,20 @@ export type BodyState = (typeof BODY)[number];
 const vCall: V<Intent2['call']> = (x) => (x === null || x === undefined ? null : x === 'defesa' ? 'defesa' : obj({ ball: int(1, 15), pocket: int(0, 5) })(x));
 interface Intent2 { call: { ball: number; pocket: number } | 'defesa' | null }
 
+/** Cores de giz, na ordem usada por `chalkC`. */
+export const CHALKS = [{ name: 'azul', color: '#3f79b5' }, { name: 'branco', color: '#f2efe6' }, { name: 'verde', color: '#3f8a5a' }, { name: 'vinho', color: '#8e2f3c' }] as const;
+
 /** Pose compacta: posição do corpo, olhar e dados do taco. */
 export const vPose = obj({
   s: one(...BODY), x: num(-15, 15), y: num(-1, 3), z: num(-15, 15), yaw: num(-7, 7), pitch: num(-1.6, 1.6), crouch: num(0, 1), sp: num(0, 6),
-  aim: opt(obj({ x: num(-3, 3), z: num(-2, 2), dir: num(-7, 7), elev: num(0, 1.3), pull: num(-0.2, 0.6), ox: num(-1, 1), oy: num(-1, 1), rest: bool })), g: opt(one(...GESTURES, 'giz')), l: opt(bool),
+  aim: opt(obj({ x: num(-3, 3), z: num(-2, 2), dir: num(-7, 7), elev: num(0, 1.3), pull: num(-0.2, 0.6), ox: num(-1, 1), oy: num(-1, 1), rest: bool })), g: opt(one(...GESTURES, 'giz', 'beber', 'pegar', 'apoiar')), l: opt(bool),
+  /** Garrafa: na mão ou apoiada na tabela, e quanto resta. */
+  b: opt(obj({ w: one('mao', 'mesa'), f: num(0, 1), x: num(-3, 3), z: num(-2, 2) })), k: opt(int(0, CHALKS.length - 1)),
 });
 export type Pose = ReturnType<typeof vPose>;
 
 export const vSettings = obj({
-  mode: one(...ONLINE_MODES), bestOf: one(1, 3, 5), callAll: bool, shotClock: one(0, 30, 45, 60, 90), assist: bool, isPublic: bool, password: str(32), room: one(0, 1, 2), maxSpec: int(0, 8),
+  mode: one(...ONLINE_MODES), bestOf: one(1, 3, 5), callAll: bool, shotClock: one(0, 30, 45, 60, 90), assist: bool, isPublic: bool, password: str(32), room: one(0, 1, 2, 3), maxSpec: int(0, 8),
 });
 export type RoomSettings = { mode: Mode; bestOf: 1 | 3 | 5; callAll: boolean; shotClock: number; assist: boolean; isPublic: boolean; password: string; room: number; maxSpec: number };
 
@@ -85,7 +95,7 @@ const M = {
   place: { rev: int(0, 1e9), x: num(-3, 3), z: num(-2, 2) },
   power: { id: str(40, 8), rev: int(0, 1e9), power: one(...POWER_IDS) },
   decide: { rev: int(0, 1e9), opt: one<DecisionOpt>('aceitar', 'rearmar', 'recolocar8', 'jogar', 'devolver') },
-  chalk: {},
+  chalk: { c: opt(int(0, CHALKS.length - 1)) },
   pose: { p: vPose },
   chat: { text: str(200, 1) },
   quick: { i: int(0, QUICK.length - 1) },

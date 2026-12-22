@@ -2,18 +2,18 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { TABLES, type BallPos, type SimEvent, type TableId, type Timeline } from '@krsk/physics';
-import type { Look, Pose } from '@krsk/protocol';
+import { CHALKS, type Look, type Pose } from '@krsk/protocol';
 import { Engine, type Quality } from '../render/engine.ts';
 import { buildRoom, type Room } from '../render/rooms.ts';
 import { Table3D } from '../render/table3d.ts';
-import { Balls3D, makeChalk, makeCue, makeRest } from '../render/props.ts';
-import { Avatar, stance, type AimLine, type AvatarInput } from '../render/avatar.ts';
+import { Balls3D, makeBottle, makeChalk, makeCue, makeDust, makeRest, tintTip } from '../render/props.ts';
+import { ACTS, Avatar, stance, type AimLine, type AvatarInput } from '../render/avatar.ts';
 import { disposeTree } from '../render/build.ts';
 import { setRoomLights } from '../render/fastlight.ts';
 import { sound } from '../core/audio.ts';
 import type { Playback, ShotInfo } from './session.ts';
 
-export interface Actor { av: Avatar; cue: THREE.Group; rest: THREE.Group; chalk: THREE.Group; inp: AvatarInput; want: Pose | null; strike: { t: number; from: number } | null; path: THREE.Vector3[]; step: number; name: string; tag: HTMLElement | null }
+export interface Actor { av: Avatar; cue: THREE.Group; rest: THREE.Group; chalk: THREE.Group; dust: THREE.InstancedMesh; bottle: THREE.Group; beer: Pose['b'] | null; /** Giz na sola: quanto e de que cor. */ tip: { n: number; c: number }; rubC: number; inp: AvatarInput; want: Pose | null; strike: { t: number; from: number } | null; path: THREE.Vector3[]; step: number; name: string; tag: HTMLElement | null }
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const lerpA = (a: number, b: number, f: number) => a + (((((b - a) % 6.28318) + 9.42478) % 6.28318) - 3.14159) * f;
 
@@ -28,7 +28,7 @@ export class World {
     this.neutral = new THREE.Group(); const a = new THREE.DirectionalLight('#fff', 2), b = new THREE.DirectionalLight('#dfe8ff', 0.8); a.position.set(1.5, 3, 2); b.position.set(-2, 1.5, 1); this.neutral.add(a, b, new THREE.HemisphereLight('#fff', '#998', 0.8)); this.neutral.visible = false;
     this.eng.scene.add(this.ribbon, this.ghost, this.circle, this.dbg, this.neutral);
   }
-  private soft: THREE.Light[] = []; private frustum = new THREE.Frustum(); private pv = new THREE.Matrix4(); private ball = new THREE.Sphere(new THREE.Vector3(), 1.25); private empty = false; private mirN = 0;
+  private soft: THREE.Light[] = []; private frustum = new THREE.Frustum(); private pv = new THREE.Matrix4(); private ball = new THREE.Sphere(new THREE.Vector3(), 1.25); private empty = false; private mirN = 0; /** No editor o espelho é o assunto: fica ligado de qualquer distância, em todo quadro. */ studio = false; private doorA = 0;
   get spec() { return TABLES[this.tableId]; }
   get H() { return this.spec.height; }
   /** Troca de salão ou mesa: descarta os recursos anteriores por completo. */
@@ -41,7 +41,7 @@ export class World {
   }
   private makeMirror() {
     const m = this.room.mirror, q = this.eng.q, g = new THREE.Group(), fr = new THREE.Mesh(new THREE.BoxGeometry(m.w + 0.1, m.h + 0.1, 0.03), new THREE.MeshStandardMaterial({ color: '#4a2c16', roughness: 0.4 })); g.add(fr);
-    if (q.mirror) { const r = new Reflector(new THREE.PlaneGeometry(m.w, m.h), { textureWidth: q.mirror, textureHeight: Math.round((q.mirror * m.h) / m.w), color: 0xb9bdbd, multisample: 0 }); r.position.z = 0.018; const orig = r.onBeforeRender; r.onBeforeRender = (...a) => { if (this.mirN++ % 2) return; const s = [...this.actors.values()].filter((x) => x.av.self); s.forEach((x) => { x.av.setSelf(false); }); orig.apply(r, a); s.forEach((x) => { x.av.setSelf(true); }); }; g.add(r); g.userData.r = r; }
+    if (q.mirror) { const r = new Reflector(new THREE.PlaneGeometry(m.w, m.h), { textureWidth: q.mirror, textureHeight: Math.round((q.mirror * m.h) / m.w), color: 0xb9bdbd, multisample: 0 }); r.position.z = 0.018; const orig = r.onBeforeRender; r.onBeforeRender = (...a) => { const f = this.studio ? 1 : this.eng.lite || !this.eng.q.detail ? 3 : 2; if (this.mirN++ % f) return; const ln = this.ribbon.visible; this.ribbon.visible = false; const s = [...this.actors.values()].filter((x) => x.av.self); s.forEach((x) => { x.av.setSelf(false); }); orig.apply(r, a); s.forEach((x) => { x.av.setSelf(true); }); this.ribbon.visible = ln; }; g.add(r); g.userData.r = r; }
     const flat = new THREE.Mesh(new THREE.PlaneGeometry(m.w, m.h), new THREE.MeshStandardMaterial({ color: '#8c9494', metalness: 1, roughness: 0.12 })); flat.position.z = 0.0165; g.add(flat); g.position.copy(m.pos); g.rotation.y = m.yaw; this.root.add(g); this.mirror = g;
   }
   setBalls(bs: BallPos[]) { this.balls.set(bs); }
@@ -49,16 +49,25 @@ export class World {
   // ---- atores ----
   actor(id: number, look: Look, name: string, pos: THREE.Vector3, yaw: number, lefty = false): Actor {
     let a = this.actors.get(id); if (a) { if (JSON.stringify(a.av.look) !== JSON.stringify(look)) this.relook(a, look); return a; }
-    const av = new Avatar(look); av.lefty = lefty; const cue = makeCue(look.cueBody, look.cueWrap), rest = makeRest(), chalk = makeChalk(); rest.visible = chalk.visible = false; this.eng.scene.add(av.group, cue, rest, chalk);
-    a = { av, cue, rest, chalk, inp: { pos: pos.clone(), yaw, pitch: 0, crouch: 0, speed: 0, state: 'livre', aim: null, gesture: undefined, hasCue: true }, want: null, strike: null, path: [], step: 0, name, tag: null }; this.actors.set(id, a); return a;
+    const av = new Avatar(look); av.lefty = lefty; const cue = makeCue(look.cueBody, look.cueWrap), rest = makeRest(), chalk = makeChalk(), dust = makeDust(), bottle = makeBottle(); rest.visible = chalk.visible = bottle.visible = false; this.eng.scene.add(av.group, cue, rest, chalk, dust, bottle);
+    a = { av, cue, rest, chalk, dust, bottle, beer: null, tip: { n: 1, c: 0 }, rubC: 0, inp: { pos: pos.clone(), yaw, pitch: 0, crouch: 0, speed: 0, state: 'livre', aim: null, gesture: undefined, hasCue: true }, want: null, strike: null, path: [], step: 0, name, tag: null }; this.actors.set(id, a); return a;
   }
   relook(a: Actor, look: Look) { const self = a.av.self; a.av.rebuild(look); a.av.setSelf(self); disposeTree(a.cue); a.cue = makeCue(look.cueBody, look.cueWrap); this.eng.scene.add(a.cue); }
-  drop(id: number) { const a = this.actors.get(id); if (!a) return; a.av.dispose(); disposeTree(a.cue); disposeTree(a.rest); disposeTree(a.chalk); a.tag?.remove(); this.actors.delete(id); }
+  drop(id: number) { const a = this.actors.get(id); if (!a) return; a.av.dispose(); disposeTree(a.cue); disposeTree(a.rest); disposeTree(a.chalk); disposeTree(a.dust); a.dust.dispose(); disposeTree(a.bottle); a.tag?.remove(); this.actors.delete(id); }
   clearActors() { for (const k of [...this.actors.keys()]) this.drop(k); }
   /** Linha de caminhada que contorna a mesa pelos cantos. */
   route(from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3[] {
-    const S = this.spec, X = S.length / 2 + S.railWidth + 0.5, Z = S.width / 2 + S.railWidth + 0.5, hit = (a: THREE.Vector3, b: THREE.Vector3) => { for (let i = 1; i < 20; i++) { const x = a.x + ((b.x - a.x) * i) / 20, z = a.z + ((b.z - a.z) * i) / 20; if (Math.abs(x) < X - 0.33 && Math.abs(z) < Z - 0.33) return true; } return false; };
-    if (!hit(from, to)) return [to.clone()]; const c = [V(-X, 0, -Z), V(X, 0, -Z), V(X, 0, Z), V(-X, 0, Z)]; let best: THREE.Vector3[] = [], bl = 1e9;
+    const S = this.spec, X = S.length / 2 + S.railWidth + 0.5, Z = S.width / 2 + S.railWidth + 0.5; if (!this.crosses(from, to, 0.17)) return [to.clone()];
+    // Quem mira ou para para jogar fica colado na mesa, dentro da folga: primeiro sai para o corredor e só no fim encosta.
+    const out = (p: THREE.Vector3) => { const q = V(p.x, 0, p.z), ex = X - Math.abs(p.x), ez = Z - Math.abs(p.z); if (ex > 0 && ez > 0) { if (ex < ez) q.x = (Math.sign(p.x) || 1) * X; else q.z = (Math.sign(p.z) || 1) * Z; } return q; }, A = out(from), B = out(to), walk = this.around(A, B, X, Z); return [...(A.distanceTo(from) > 0.03 ? [A] : []), ...walk, ...(B.distanceTo(to) > 0.03 ? [to.clone()] : [])];
+  }
+  /** O segmento passa por cima da mesa, com a folga dada em volta dela? Cálculo exato, sem amostragem. */
+  crosses(a: THREE.Vector3, b: THREE.Vector3, gap: number) {
+    const S = this.spec, X = S.length / 2 + S.railWidth + gap, Z = S.width / 2 + S.railWidth + gap; let t0 = 0, t1 = 1;
+    for (const [p, d, m] of [[a.x, b.x - a.x, X], [a.z, b.z - a.z, Z]]) { if (Math.abs(d) < 1e-9) { if (Math.abs(p) >= m) return false; continue; } const u = (-m - p) / d, v = (m - p) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); } return t1 - t0 > 1e-6;
+  }
+  private around(from: THREE.Vector3, to: THREE.Vector3, X: number, Z: number): THREE.Vector3[] {
+    const hit = (a: THREE.Vector3, b: THREE.Vector3) => this.crosses(a, b, 0.17); if (!hit(from, to)) return [to.clone()]; const c = [V(-X, 0, -Z), V(X, 0, -Z), V(X, 0, Z), V(-X, 0, Z)]; let best: THREE.Vector3[] = [], bl = 1e9;
     for (let i = 0; i < 4; i++) for (const d of [1, -1]) { const p: THREE.Vector3[] = [c[i]]; for (let k = 0; k < 3; k++) { if (!hit(p[p.length - 1], to)) break; p.push(c[(i + d * (k + 1) + 8) % 4]); } if (hit(from, p[0]) || hit(p[p.length - 1], to)) continue; let l = 0, q = from; for (const w of [...p, to]) { l += q.distanceTo(w); q = w; } if (l < bl) { bl = l; best = [...p, to]; } }
     return (best.length ? best : [to]).map((p) => p.clone());
   }
@@ -70,7 +79,7 @@ export class World {
     const I = a.inp, w = a.want, f = 1 - Math.exp(-11 * dt);
     if (a.path.length) { const t = a.path[0], d = t.clone().sub(I.pos).setY(0), l = d.length(), sp = 1.65; I.speed = sp; I.state = 'livre'; I.aim = null; I.yaw = lerpA(I.yaw, Math.atan2(d.x, d.z), 1 - Math.exp(-9 * dt)); if (l < sp * dt + 0.02) { I.pos.copy(t); a.path.shift(); } else I.pos.addScaledVector(d, (sp * dt) / l); }
     else if (w) {
-      const target = V(w.x, w.y, w.z), d = I.pos.distanceTo(target); if (d > 2.5) I.pos.copy(target); else I.pos.lerp(target, f); I.speed += (w.sp - I.speed) * f; I.yaw = lerpA(I.yaw, w.yaw, f); I.pitch += (w.pitch - I.pitch) * f; I.crouch += (w.crouch - I.crouch) * f; I.state = w.s; I.gesture = w.g; a.av.lefty = !!w.l;
+      const target = V(w.x, w.y, w.z), d = I.pos.distanceTo(target); if (w.aim) { /* a mira define o lugar */ } else if (d > 4) I.pos.copy(target); else if (d > 0.4 && this.crosses(I.pos, target, -0.02)) { let left = Math.max(3.2, d * 3) * dt; for (const q of this.route(I.pos, target)) { const s = I.pos.distanceTo(q); if (s >= left) { I.pos.lerp(q, left / s); break; } I.pos.copy(q); left -= s; } } else I.pos.lerp(target, f); I.speed += (w.sp - I.speed) * f; I.yaw = lerpA(I.yaw, w.yaw, f); I.pitch += (w.pitch - I.pitch) * f; I.crouch += (w.crouch - I.crouch) * f; I.state = w.s; I.gesture = w.g; a.beer = w.b ?? null; a.rubC = w.k ?? 0; a.av.lefty = !!w.l;
       if (w.aim) { const n = this.aimOf(w.aim); if (I.aim) { const o = I.aim; o.cue.copy(n.cue); o.dir = lerpA(o.dir, n.dir, f); o.elev += (n.elev - o.elev) * f; if (!a.strike) o.pull += (n.pull - o.pull) * (1 - Math.exp(-20 * dt)); o.ox += (n.ox - o.ox) * f; o.oy += (n.oy - o.oy) * f; } else I.aim = n; } else if (!a.strike) I.aim = null;
       if (I.aim) this.standAt(a);
     } else { I.speed *= 1 - f; }
@@ -80,8 +89,10 @@ export class World {
   }
   standAt(a: Actor) { const q = a.inp.aim!, st = stance(this.spec, { x: q.cue.x, z: q.cue.z, dir: q.dir }, a.av.lefty); a.inp.pos.set(st.hips.x, 0, st.hips.z); a.inp.yaw = Math.atan2(st.d.x, st.d.z); a.inp.speed = 0; }
   place(a: Actor, dt: number) {
-    const { av, inp } = a, cam = this.eng.cam; inp.lookAt = av.self ? null : cam.position.distanceTo(inp.pos) < 5 ? cam.position : null; av.update(dt, inp, this.spec); const d = cam.position.distanceTo(inp.pos); this.ball.center.set(inp.pos.x, inp.pos.y + 0.95, inp.pos.z); if (!av.self) av.setLod(!this.frustum.intersectsSphere(this.ball) ? 2 : d < (this.eng.q.detail && !this.eng.lite ? 3.2 : 1.5) ? 0 : 1);
-    a.cue.visible = av.cueOn && inp.hasCue; a.cue.position.copy(av.cueTip); a.cue.quaternion.setFromUnitVectors(V(0, 0, 1), av.cueDir); a.chalk.visible = !!av.chalkPos; if (av.chalkPos) a.chalk.position.copy(av.chalkPos);
+    const { av, inp } = a, cam = this.eng.cam; inp.lookAt = av.self ? null : cam.position.distanceTo(inp.pos) < 5 ? cam.position : null; const bt = a.beer, F = this.room.fridge, top = this.H + this.spec.railTop; inp.bottle = bt?.w === 'mao' ? bt.f : null; inp.reach = inp.gesture === 'pegar' ? [F.handle, F.slot] : inp.gesture === 'apoiar' && bt ? [V(bt.x, top, bt.z)] : null; av.update(dt, inp, this.spec); const d = cam.position.distanceTo(inp.pos); this.ball.center.set(inp.pos.x, inp.pos.y + 0.95, inp.pos.z); const mir = (this.mirror?.userData.r as THREE.Object3D | undefined)?.visible; /* fora da vista só a sombra; mas quem está no espelho continua inteiro */ if (this.studio) av.setLod(0); else if (!av.self) av.setLod(!this.frustum.intersectsSphere(this.ball) ? (mir ? 1 : 2) : d < (this.eng.q.detail && !this.eng.lite ? 3.2 : 1.5) ? 0 : 1);
+    a.cue.visible = av.cueOn && inp.hasCue; a.cue.position.copy(av.cueTip); a.cue.quaternion.setFromUnitVectors(V(0, 0, 1), av.cueDir).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), av.cueRoll)); a.chalk.visible = !!av.chalkPos; const hue = CHALKS[a.rubC].color; if (av.chalkPos) { a.chalk.position.copy(av.chalkPos); a.chalk.quaternion.copy(av.chalkQ); a.chalk.userData.setColor(hue); }
+    a.dust.visible = av.rub >= 0; if (a.dust.visible) { a.dust.position.copy(av.cueTip); a.dust.userData.set(av.rub, hue); } if (av.rub >= 0) tintTip(a.cue, Math.max(a.tip.n, av.rub / 1.4), hue); else tintTip(a.cue, a.tip.n, CHALKS[a.tip.c].color);
+    a.bottle.visible = !!bt; if (bt) { if (bt.w === 'mesa') { a.bottle.position.set(bt.x, top + 0.001, bt.z); a.bottle.quaternion.identity(); } else if (av.bottlePos) { a.bottle.position.copy(av.bottlePos); a.bottle.quaternion.copy(av.bottleQ); } else a.bottle.visible = false; a.bottle.userData.level(bt.f); }
     if (inp.aim) { const st = stance(this.spec, { x: inp.aim.cue.x, z: inp.aim.cue.z, dir: inp.aim.dir }, av.lefty); a.rest.visible = st.rest; a.rest.position.set(inp.aim.cue.x - st.d.x * 0.5, this.H, inp.aim.cue.z - st.d.z * 0.5); a.rest.rotation.y = inp.yaw + 0.06; } else a.rest.visible = false;
   }
   /** Corpos na frente da mira ficam translúcidos. */
@@ -106,7 +117,8 @@ export class World {
   /** Diagnóstico em desenvolvimento: contatos, normais e vetores de giro da reprodução atual. */
   showDebug(p: Playback) { this.dbg.visible = this.debug && p.active; if (!this.dbg.visible) return; const pos: number[] = [], col: number[] = [], y = this.H + this.spec.ballRadius; for (const [n] of p.tracks) { const s = p.sample(n)!; pos.push(s.x, y, s.z, s.x + s.wx * 0.003, y + s.wy * 0.003, s.z + s.wz * 0.003); col.push(1, 0.3, 0.8, 1, 0.3, 0.8); } for (const e of p.events) if ('x' in e && Math.abs(e.t - p.t) < 0.4) { pos.push(e.x, y, e.z, e.x, y + 0.02 + e.v * 0.03, e.z); col.push(0.2, 1, 1, 0.2, 1, 1); } const g = this.dbg.geometry; g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); }
   update(t: number, dt: number) {
-    this.room.update(t, dt, this.streak); setRoomLights(this.soft); this.clockMin += dt / 12; this.room.setClock(this.clockMin); this.balls.update(); this.balls.sync(); const m = this.mirror?.userData.r as THREE.Object3D | undefined; if (m) { const c = this.eng.cam, d = c.position.distanceTo(this.room.mirror.pos), n = V(Math.sin(this.room.mirror.yaw), 0, Math.cos(this.room.mirror.yaw)); m.visible = !this.eng.lite && d < 2.8 && c.getWorldDirection(V()).dot(n) < 0.1; }
+    let open = 0, held = false; for (const a of this.actors.values()) if (a.inp.gesture === 'pegar') { const g = a.av.gestT; if (g > 0.3 && g < 1.75) open = 1; if (g > ACTS.pegar.at && g < 2.4) held = true; } this.doorA += (open - this.doorA) * (1 - Math.exp(-7 * dt)); this.room.fridge.door.rotation.y = this.doorA * 1.75; this.room.fridge.pick.visible = !held;
+    this.room.update(t, dt, this.streak); setRoomLights(this.soft); this.clockMin += dt / 12; this.room.setClock(this.clockMin); this.balls.update(); this.balls.sync(); const m = this.mirror?.userData.r as THREE.Object3D | undefined; if (m) { const c = this.eng.cam, d = c.position.distanceTo(this.room.mirror.pos), n = V(Math.sin(this.room.mirror.yaw), 0, Math.cos(this.room.mirror.yaw)); m.visible = this.studio || (d < 4.5 && c.position.clone().sub(this.room.mirror.pos).dot(n) > 0 && c.getWorldDirection(V()).dot(n) < 0.3); }
   }
   /** Antes dos avatares: campo de visão do quadro, para não desenhar quem está fora dele. */
   look() { const c = this.eng.cam; c.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); }

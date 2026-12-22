@@ -13,7 +13,7 @@ export const POWERS = {
   aguia: { name: 'Olho de Águia', cost: 2, immediate: true, desc: 'Mostra o primeiro choque e uma tabela prevista' },
   freio: { name: 'Freio de Mão', cost: 2, immediate: false, desc: 'Dobra a resistência da branca após o primeiro contato' },
   estilingue: { name: 'Estilingue', cost: 3, immediate: false, desc: '20% a mais no limite de força' },
-  giz: { name: 'Giz de Mestre', cost: 2, immediate: false, desc: 'Amplia a zona segura de efeito' },
+  giz: { name: 'Giz de Mestre', cost: 2, immediate: false, desc: 'Não espana nem seco, dá 20% mais efeito e não gasta o giz' },
   borracha: { name: 'Borracha Viva', cost: 3, immediate: false, desc: 'O primeiro rebote da branca perde menos velocidade' },
   sangue: { name: 'Sangue Frio', cost: 1, immediate: true, desc: 'Mais dez segundos no relógio da tacada' },
 } as const;

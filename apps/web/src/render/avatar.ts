@@ -6,6 +6,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { PALETTES, type Look, type Pose } from '@krsk/protocol';
 import { TABLES, type TableSpec } from '@krsk/physics';
+import { earPart, hatParts, lensPart, neckPart, skin, tuckHair } from './acessorios.ts';
+import { BOTTLE } from './props.ts';
 
 type V = THREE.Vector3; type Qt = THREE.Quaternion;
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -44,9 +46,34 @@ const DETAIL: Partial<Record<Kind, string>> = {
   cabelo: 'float hK=n3(vB*vec3(900.,45.,700.))*1.6+n3(vB*vec3(300.,20.,260.));float aK=.0011;',
   pele: 'float hK=n3(vB*1300.)*.6+n3(vB*500.)*.7;float aK=.00011;',
 };
-function material(kind: Kind, color: string, rough: number, vc = false, gaze?: THREE.Vector3) {
+/** Estampas no espaço do corpo em repouso: 1 listras, 2 risca de giz, 3 xadrez, 4 bolinhas, 5 florida. Devolve quanto da segunda cor entra. */
+const PAT = `float sw(float x,float w){float f=fwidth(x)+1e-5,d=abs(fract(x)-.5);return smoothstep(w+f,w-f,d);}
+float hp(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float pat(vec3 b){float s=step(.205,abs(b.x));vec2 q=mix(vec2(atan(b.x,b.z+.012)*.13,b.y),vec2(b.z,(abs(b.x)-b.y)*.707),s);
+#if PATN==1
+return sw(q.y*24.,.22);
+#elif PATN==2
+return sw(q.x*62.,.07);
+#elif PATN==3
+return sw(q.x*17.,.25)*.42+sw(q.y*17.,.25)*.42;
+#elif PATN==4
+vec2 g=q*34.;g.x+=.5*step(.5,fract(g.y*.5));float d=length(fract(g)-.5),f=fwidth(g.y)+1e-4;return smoothstep(.24+f,.24-f,d);
+#else
+vec2 g=q*15.,i=floor(g);float m=0.;for(int x=-1;x<2;x++)for(int y=-1;y<2;y++){vec2 c=i+vec2(x,y),o=g-c-.25-.5*vec2(hp(c),hp(c+9.1));float a=atan(o.y,o.x)+hp(c+3.3)*6.28,r=.30+.13*cos(5.*a),l=length(o),f=fwidth(g.y)+.02;m=max(m,smoothstep(r+f,r-f,l)*(1.-.8*smoothstep(.10,.07,l)));}return m;
+#endif
+}
+`;
+/** Marcas na pele. 1 sardas, 2 cicatriz, 3 pinta; 11 tribal e 12 braço fechado. */
+const SKIN: Record<number, string> = {
+  1: 'vec2 q=vB.xy*330.,c=floor(q);float k=h3(vec3(c,3.));float d=length(fract(q)-.5-.3*vec2(h3(vec3(c,1.))-.5,h3(vec3(c,2.))-.5));float mk=exp(-pow((vB.y-1.606)/.017,2.))*smoothstep(.066,.03,abs(vB.x))*smoothstep(.05,.075,vB.z);diffuseColor.rgb*=1.-.38*step(.55,k)*smoothstep(.36,.2,d)*mk;',
+  2: 'vec2 a=vec2(.040,1.678),b=vec2(.057,1.592),p=vB.xy-a,e=b-a;float u=clamp(dot(p,e)/dot(e,e),0.,1.);float d=length(p-e*u+vec2(.0012*sin(u*19.),0.));float w=.0021*sin(3.14*clamp(u,.05,.95))+.0003;float on=step(.02,vB.z)*(1.-smoothstep(.34,.38,u)*smoothstep(.62,.58,u));diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.25,.92,.88)+vec3(.05,.01,.01),on*smoothstep(w,w*.4,d));diffuseColor.rgb*=1.-.25*on*smoothstep(w*2.2,w,d)*smoothstep(w*.5,w,d);',
+  3: 'float d=length(vB.xy-vec2(-.034,1.581));diffuseColor.rgb*=1.-.72*step(.03,vB.z)*smoothstep(.0021,.0013,d);',
+  11: 'float s=(abs(vB.x)-vB.y)*.707,a=atan(vB.z+.012,(abs(vB.x)+vB.y)*.707-1.122);float z=abs(fract(a*1.2732)-.5)*2.;float m=0.;m=max(m,step(abs(s+.565-.012*z),.005));m=max(m,step(abs(s+.535),.011-.016*(z-.4)));m=max(m,step(abs(s+.505+.012*z),.005));m=max(m,step(abs(s+.470),.012*(1.-z)));m=max(m,step(abs(s+.392-.008*z),.004)+step(abs(s+.372+.008*z),.004));diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.13,.16,.18),clamp(m,0.,1.)*.92);',
+  12: 'float s=(abs(vB.x)-vB.y)*.707;float n=n3(vB*42.)+.55*n3(vB*95.);float l=abs(n);float m=smoothstep(.16,.10,l)+.55*smoothstep(.15,.4,n3(vB*26.+7.));m*=smoothstep(-.86,-.84,s)*smoothstep(-.33,-.345,s);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.15,.18,.20),clamp(m,0.,1.)*.88);',
+};
+function material(kind: Kind, color: string, rough: number, vc = false, gaze?: THREE.Vector3, mark = 0, pat = 0, patC = '#fff') {
   const m = new THREE.MeshStandardMaterial({ color, roughness: rough, vertexColors: vc, envMapIntensity: kind === 'pele' ? 0.8 : 0.9 });
-  const det = GFX.detail; m.customProgramCacheKey = () => 'av' + kind + det;
+  const det = GFX.detail; m.customProgramCacheKey = () => `av${kind}${det}.${mark}.${pat}`;
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=position;');
     const N3 = 'varying vec3 vB;float h3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z)*2.-1.;}\n';
@@ -55,6 +82,8 @@ function material(kind: Kind, color: string, rough: number, vc = false, gaze?: T
       {${DETAIL[kind]} float px=length(fwidth(vB)); float fd=smoothstep(.0014,.00025,px); vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float dt=dot(sx,r1)*faceDirection;vec3 gr=sign(dt)*(dFdx(hK)*r1+dFdy(hK)*r2);normal=normalize(abs(dt)*normal-aK*fd*gr);
       diffuseColor.rgb*=1.+hK*${kind === 'cabelo' ? '.22' : kind === 'jeans' ? '.10' : kind === 'couro' ? '.06' : '.03'}*fd; ${kind === 'jeans' ? 'diffuseColor.rgb*=1.+.35*n3(vB*vec3(9.,4.,9.))*smoothstep(-.02,.09,vB.z);' : ''}}`);
     if (kind === 'pele') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight+=diffuseColor.rgb*vec3(.16,.035,.015)*pow(1.-abs(dot(normal,normalize(vViewPosition))),2.);\n#include <opaque_fragment>');
+    if (mark && SKIN[mark]) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n{${SKIN[mark]}}`);
+    if (pat) { s.uniforms.uPc = { value: new THREE.Color(patC) }; s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n#define PATN ${pat}\nuniform vec3 uPc;`).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,uPc,pat(vB));').replace('void main() {', PAT + 'void main() {'); }
     if (kind === 'olho') {
       s.uniforms.uGz = { value: gaze };
       s.fragmentShader = s.fragmentShader.replace('varying vec3 vB;', 'varying vec3 vB;uniform vec3 uGz;').replace('#include <color_fragment>', `
@@ -77,7 +106,10 @@ const RY = (a: number) => new THREE.Quaternion().setFromAxisAngle(UP, a), RX = (
 const clamp = THREE.MathUtils.clamp;
 
 export interface AimLine { cue: V; dir: number; elev: number; pull: number; ox: number; oy: number; rest: boolean }
-export interface AvatarInput { pos: V; yaw: number; pitch: number; crouch: number; speed: number; state: Pose['s']; aim: AimLine | null; gesture: Pose['g'] | undefined; hasCue: boolean; lookAt?: V | null }
+export interface AvatarInput { pos: V; yaw: number; pitch: number; crouch: number; speed: number; state: Pose['s']; aim: AimLine | null; gesture: Pose['g'] | undefined; hasCue: boolean; lookAt?: V | null; /** Quanto resta na garrafa que está na mão. */ bottle?: number | null; /** Alvos da mão no mundo: puxador e garrafa, ou o ponto da tabela. */ reach?: V[] | null }
+/** Duração de cada gesto com objeto e o instante em que ele faz efeito. */
+export const ACTS = { giz: { dur: 3.3, at: 2.5 }, beber: { dur: 3, at: 1.9 }, pegar: { dur: 2.7, at: 1.15 }, apoiar: { dur: 1.2, at: 0.55 } } as const;
+const ease = (t: number, a: number, b: number) => THREE.MathUtils.smoothstep(t, a, b);
 
 /** Onde o corpo fica para uma linha de mira. Compartilhado pela câmera em primeira pessoa e pelo avatar. */
 export function stance(spec: TableSpec, a: { x: number; z: number; dir: number }, lefty: boolean) {
@@ -89,7 +121,7 @@ export function stance(spec: TableSpec, a: { x: number; z: number; dir: number }
 
 export class Avatar {
   group = new THREE.Group(); look: Look; meshes: THREE.SkinnedMesh[] = []; private bones: THREE.Bone[] = []; private skel!: THREE.Skeleton; private dq: Qt[] = []; private tq: Qt[] = []; private hipsOff = v(); private P: V[] = [];
-  private phase = Math.random() * 6; private t = Math.random() * 20; gaze = v(0, 0, 1); lefty = false; headParts: THREE.Mesh[] = []; self = false; private lodNow = -1; private far: THREE.SkinnedMesh | null = null; private farMat: THREE.Material | null = null; private shMat: THREE.Material | null = null; cueTip = v(); cueDir = v(0, 0, 1); cueOn = false; private gt = 0; private lastG: string | undefined; private fresh = true; chalkPos: V | null = null; headPos = v(0, 1.62, 0);
+  private phase = Math.random() * 6; private t = Math.random() * 20; gaze = v(0, 0, 1); lefty = false; headParts: THREE.Mesh[] = []; self = false; private lodNow = -1; private far: THREE.SkinnedMesh | null = null; private farMat: THREE.Material | null = null; private shMat: THREE.Material | null = null; cueTip = v(); cueDir = v(0, 0, 1); cueOn = false; private gt = 0; private lastG: string | undefined; private fresh = true; chalkPos: V | null = null; chalkQ = new THREE.Quaternion(); /** Tempo esfregando o giz, ou -1. */ rub = -1; cueRoll = 0; bottlePos: V | null = null; bottleQ = new THREE.Quaternion(); get gestT() { return this.gt; } headPos = v(0, 1.62, 0);
   constructor(look: Look) { this.look = look; this.rebuild(look); }
 
   /** Monta as peças escolhidas sobre um esqueleto compartilhado. */
@@ -101,23 +133,32 @@ export class Avatar {
     this.dq = R.rest.map(() => new THREE.Quaternion()); this.tq = R.rest.map(() => new THREE.Quaternion()); this.P = R.rest.map((p) => p.clone());
     const c = (k: keyof typeof PALETTES) => PALETTES[k][look[k]], jacket = look.top === 2;
     const lows: THREE.BufferGeometry[] = [];
-    const add = (n: string, kind: Kind, color: string, rough: number, head = false, both = true) => {
+    const low = (g: THREE.BufferGeometry, k: THREE.Color, pat = false) => { const v0 = g.attributes.color, N = g.attributes.position.count, a = new Float32Array(N * 3); for (let i = 0; i < N; i++) { a[i * 3] = k.r * (v0 ? v0.getX(i) : 1); a[i * 3 + 1] = k.g * (v0 ? v0.getY(i) : 1); a[i * 3 + 2] = k.b * (v0 ? v0.getZ(i) : 1); } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.setAttribute('aP', new THREE.BufferAttribute(new Float32Array(N).fill(pat ? 1 : 0), 1)); lows.push(g); return g; };
+    const mesh = (g: THREE.BufferGeometry, mat: THREE.Material, head: boolean) => { const m = new THREE.SkinnedMesh(g, mat); m.bind(this.skel, new THREE.Matrix4()); m.receiveShadow = true; m.frustumCulled = false; this.group.add(m); this.meshes.push(m); if (head) this.headParts.push(m); return m; };
+    const done = new Map<string, THREE.BufferGeometry>(), acc = (g: THREE.BufferGeometry, color: string, rough: number, head: boolean, metal = 0, kind: Kind = 'liso') => { const m = material(kind, color, rough); m.metalness = metal; low(g.clone(), new THREE.Color(color)); mesh(g, m, head); };
+    const add = (n: string, kind: Kind, color: string, rough: number, head = false, both = true, mark = 0) => {
       for (const suf of both || n.startsWith('eye') ? ['', '_lo'] : ['']) {
         const p = parts.get(n + suf) ?? (n.startsWith('eye') ? parts.get(n) : undefined); if (!p) continue;
-        const g = p.geo.clone(); this.shape(g, p.pos, n);
-        if (suf) { const k = new THREE.Color(n.startsWith('eye') ? '#d8d2c8' : color), v0 = g.attributes.color, a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length / 3; i++) { a[i * 3] = k.r * (v0 ? v0.getX(i) : 1); a[i * 3 + 1] = k.g * (v0 ? v0.getY(i) : 1); a[i * 3 + 2] = k.b * (v0 ? v0.getZ(i) : 1); } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); lows.push(g); continue; } const m = new THREE.SkinnedMesh(g, material(kind, color, rough, !!g.attributes.color, this.gaze));
-        m.bind(this.skel, new THREE.Matrix4()); m.receiveShadow = true; m.frustumCulled = false; this.group.add(m); this.meshes.push(m); if (head) this.headParts.push(m);
+        const g = p.geo.clone(), pt = /^top[01]/.test(n) && look.pattern > 0; this.shape(g, p.pos, n); if (look.hat && n.startsWith('hair')) tuckHair(g.attributes.position.array as Float32Array); done.set(n + suf, g);
+        if (suf) { low(g, new THREE.Color(n.startsWith('eye') ? '#d8d2c8' : color), pt); continue; }
+        mesh(g, material(kind, color, rough, !!g.attributes.color, this.gaze, mark, pt ? look.pattern : 0, c('patC')), head);
       }
     };
-    add('head', 'pele', c('skin'), 0.56, true); add('eyeL', 'olho', c('eye'), 0.12, true, false); add('eyeR', 'olho', c('eye'), 0.12, true, false); add('hand', 'pele', c('skin'), 0.55);
+    add('head', 'pele', c('skin'), 0.56, true, true, look.mark); add('eyeL', 'olho', c('eye'), 0.12, true, false); add('eyeR', 'olho', c('eye'), 0.12, true, false); add('hand', 'pele', c('skin'), 0.55);
     add(`brow${look.brow}`, 'cabelo', c('hairC'), 0.7, true); if (look.beard) add(`beard${look.beard}`, 'cabelo', c('hairC'), 0.75, true);
-    if (look.hair) { const cap = look.hair === 6; add(`hair${look.hair}`, cap ? 'sarja' : 'cabelo', cap ? c('jacketC') : c('hairC'), cap ? 0.85 : 0.5, true); if (look.hair === 4) add('hair4b', 'cabelo', c('hairC'), 0.5, true); if (cap) add('hair6b', 'cabelo', c('hairC'), 0.55, true); }
-    if (look.glasses) add(`glasses${look.glasses}`, 'liso', '#15120f', 0.3, true, false);
-    if (look.top === 0) { add('top0', 'malha', c('topC'), 0.92); add('arms', 'pele', c('skin'), 0.56); } else { add('top1', 'camisa', c('topC'), 0.8); add('buttons1', 'liso', '#e9e2d2', 0.3, false, false); add('belt', 'couro', '#24160d', 0.5, false, false); add('buckle', 'liso', '#c5a862', 0.3, false, false); if (jacket) add('top2', 'couro', c('jacketC'), 0.52); }
+    if (look.hair === 6 && look.hat) add('hair6b', 'cabelo', c('hairC'), 0.55, true); else if (look.hair) { const cap = look.hair === 6; add(`hair${look.hair}`, cap ? 'sarja' : 'cabelo', cap ? c('jacketC') : c('hairC'), cap ? 0.85 : 0.5, true); if (look.hair === 4 && !look.hat) add('hair4b', 'cabelo', c('hairC'), 0.5, true); if (cap) add('hair6b', 'cabelo', c('hairC'), 0.55, true); }
+    if (look.glasses) { add(`glasses${look.glasses}`, 'liso', '#15120f', 0.3, true, false); if (look.lens) acc(skin(lensPart(look.glasses, done.get(`glasses${look.glasses}`)!), R.idx.head), look.lens === 1 ? '#0b0c0f' : '#8a3a12', 0.07, true, look.lens === 1 ? 0 : 0.35); }
+    if (look.top === 0) { add('top0', 'malha', c('topC'), 0.92); add('arms', 'pele', c('skin'), 0.56, false, true, look.tattoo ? 10 + look.tattoo : 0); } else { add('top1', 'camisa', c('topC'), 0.8); add('buttons1', 'liso', '#e9e2d2', 0.3, false, false); add('belt', 'couro', '#24160d', 0.5, false, false); add('buckle', 'liso', '#c5a862', 0.3, false, false); if (jacket) add('top2', 'couro', c('jacketC'), 0.52); }
     add(`pants${look.pants}`, look.pants ? 'sarja' : 'jeans', c('pantsC'), 0.88); add(`shoes${look.shoes}`, 'couro', c('shoesC'), 0.5); add(`sole${look.shoes}`, 'liso', look.shoes ? '#1a1410' : '#e5e0d4', 0.7); add(`laces${look.shoes}`, 'liso', look.shoes ? '#1c1511' : '#eee9dd', 0.8, false, false);
-    if (look.watch) { add('watch', 'couro', '#1f1610', 0.5, false, false); add('watchface', 'liso', '#d8c48a', 0.25, false, false); } if (look.glove) add('glove', 'malha', look.glove === 2 ? '#c8962e' : '#15161a', 0.7);
+    const W = [['#1f1610', '#d8c48a'], ['#aeb4b8', '#1b2a44'], ['#c9a03e', '#f1ead6']][look.watch - 1]; if (W) { add('watch', look.watch === 1 ? 'couro' : 'liso', W[0], look.watch === 1 ? 0.5 : 0.28, false, false); add('watchface', 'liso', W[1], 0.25, false, false); }
+    const hat = hatParts(look.hat), band = look.hat === 5 ? c('patC') : '#1d1510'; if (hat) { const cloth: Kind = look.hat === 3 ? 'malha' : 'sarja'; acc(skin(hat.main, R.idx.head), c('hatC'), 0.88, true, 0, cloth); if (hat.trim) acc(skin(hat.trim, R.idx.head), look.hat === 6 ? c('hatC') : band, 0.7, true); }
+    const shirt = done.get(jacket ? 'top2_lo' : look.top ? 'top1_lo' : 'top0_lo'); if (look.neck && shirt) acc(skin(neckPart(look.neck, shirt), 0, shirt), look.neck === 1 ? '#d2a63c' : look.neck === 2 ? '#c4c9cc' : c('patC'), look.neck === 3 ? 0.95 : 0.25, false, look.neck === 3 ? 0 : 0.85, look.neck === 3 ? 'malha' : 'liso');
+    if (look.ear) acc(skin(earPart(look.ear, done.get('head')!), R.idx.head), '#d2a63c', 0.22, true, 0.85);
+    if (look.glove) add('glove', 'malha', look.glove === 2 ? '#c8962e' : '#15161a', 0.7);
     // Corpo leve fundido em uma peça: é o que se vê de longe e o que projeta a sombra sempre.
-    const fg = mergeGeometries(lows, false)!; lows.forEach((g) => g.dispose()); this.farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, envMapIntensity: 0.85 }); this.shMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    const fg = mergeGeometries(lows, false)!; lows.forEach((g) => g.dispose()); const fm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, envMapIntensity: 0.85 }); this.farMat = fm;
+    if (look.pattern) { const pn = look.pattern, pc = new THREE.Color(c('patC')); fm.customProgramCacheKey = () => 'avfar' + pn; fm.onBeforeCompile = (s) => { s.uniforms.uPc = { value: pc }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aP;varying float vP;varying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=position;vP=aP;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n#define PATN ${pn}\nvarying float vP;varying vec3 vB;uniform vec3 uPc;`).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,uPc,pat(vB)*step(.5,vP));').replace('void main() {', PAT + 'void main() {'); }; }
+    this.shMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
     this.far = new THREE.SkinnedMesh(fg, this.shMat); this.far.bind(this.skel, new THREE.Matrix4()); this.far.castShadow = this.far.receiveShadow = true; this.far.frustumCulled = false; this.group.add(this.far);
     this.group.scale.setScalar(look.height); this.setLod(0); this.setSelf(this.self);
   }
@@ -177,7 +218,7 @@ export class Avatar {
     if (I.gesture !== this.lastG) { this.lastG = I.gesture; this.gt = 0; } this.gt += dt;
     const g = I.gesture, main: 'L' | 'R' = this.lefty ? 'L' : 'R', off: 'L' | 'R' = this.lefty ? 'R' : 'L', ms = this.lefty ? 1 : -1; // lado da mão que empunha em x local
     const relaxed = [[0.15, 0.2, 0.2], [0.35, 0.4, 0.3], [0.42, 0.45, 0.3], [0.5, 0.5, 0.35], [0.55, 0.5, 0.35]], fist = [[0.35, 0.5, 0.5], [1.2, 1.45, 0.9], [1.25, 1.5, 0.9], [1.3, 1.5, 0.9], [1.3, 1.45, 0.9]], zero = [0, 0, 0, 0, 0];
-    let k = 16, hip = v(0, 0.95, 0); this.cueOn = false; this.chalkPos = null;
+    let k = 16, hip = v(0, 0.95, 0); this.cueOn = false; this.chalkPos = null; this.rub = -1; this.cueRoll = 0;
     const spine = (p: number, y: number, r = 0) => { const f = (a: number, b: number) => RY(y * b).multiply(RX(p * a)).multiply(new THREE.Quaternion().setFromAxisAngle(FW, r * b)); this.set('hips', f(0.25, 0.35)); this.set('spine', f(0.55, 0.6)); this.set('chest', f(1, 1)); for (const s of ['L', 'R']) this.set('clav' + s, f(1, 1)); };
     const headTo = (pitch: number, yaw: number) => { const q = RY(yaw).multiply(RX(pitch)); this.set('head', q); this.set('neck', this.tq[this.i('chest')].clone().slerp(q, 0.5)); };
     const hang = (s: 'L' | 'R', swing: number) => { const sx = s === 'L' ? 1 : -1, S = this.at('uarm' + s).clone(), T = S.clone().add(v(sx * 0.075, -0.50 + Math.abs(swing) * 0.05, 0.05 + swing * 0.26)); const H = delta(A[s], BN[s], v(sx * 0.05, -0.96, 0.18 + swing * 0.5).normalize(), v(sx, 0.05, 0.15)); this.arm(s, T, H, v(sx * 0.35, 0, -1)); this.fingers(s, H, relaxed, zero); };
@@ -205,6 +246,7 @@ export class Avatar {
       const gw = toL(gripP).addScaledVector(UP, 0.075).addScaledVector(lat, 0.012 * sd), H = delta(A[main], BN[main], v(0, -1, 0).addScaledVector(fw, 0.10), lat.clone().multiplyScalar(sd)); this.arm(main, gw, H, UP.clone().multiplyScalar(1.6).addScaledVector(fw, -0.9).addScaledVector(lat, 0.5 * sd)); this.fingers(main, H, [[0.4, 0.4, 0.4], [1.0, 1.2, 0.8], [0.95, 1.2, 0.8], [0.8, 1.0, 0.7], [0.6, 0.9, 0.6]], zero);
       const fy = -I.pos.y / h, ank = 0.085, f1 = toL(st.hips.clone().addScaledVector(rt, 0.02 * sd).addScaledVector(st.d, -0.16)), f2 = toL(st.hips.clone().addScaledVector(rt, -0.30 * sd).addScaledVector(st.d, 0.10)); f1.y = f2.y = fy + ank + (I.pos.y ? I.pos.y / h : 0); this.leg(main, f1, yw - 0.75 * sd); this.leg(off, f2, yw - 0.25 * sd);
     } else if (I.state === 'sentado') {
+      k = 14;
       hip = v(0, 0.50 / h + 0.10, -0.02); this.P[this.i('hips')].copy(hip); spine(0.06 + breathe, 0); headTo(I.pitch * 0.8, 0);
       for (const s of ['L', 'R'] as const) { const sx = s === 'L' ? 1 : -1; this.leg(s, v(sx * 0.13, 0.085, 0.42), sx * 0.12); const H = delta(A[s], BN[s], v(-sx * 0.25, -0.25, 1).normalize(), v(sx * 0.15, 1, 0.1)); this.arm(s, v(sx * 0.16, hip.y + 0.125, 0.24), H, v(sx, -0.2, -0.6)); this.fingers(s, H, relaxed, zero); }
     } else {
@@ -213,12 +255,21 @@ export class Avatar {
       hip = v(sway * (1 - Math.min(1, mv)) * 2 + Math.sin(ph) * 0.012 * mv, 0.945 - cr * 0.42 - 0.022 * mv + Math.cos(ph * 2) * 0.012 * mv, -cr * 0.10); this.P[this.i('hips')].copy(hip); spine(0.03 + breathe + cr * 0.55 + mv * 0.04, Math.sin(ph) * 0.10 * mv, sway); headTo(I.pitch, 0);
       for (const [s, o] of [['L', 0], ['R', Math.PI]] as const) { const sx = s === 'L' ? 1 : -1, c = Math.cos(ph + o), lift = Math.max(0, -Math.sin(ph + o)); this.leg(s, v(sx * (0.085 + 0.03 * cr), 0.085 + lift * 0.095 * Math.min(1, mv), 0.0 + c * stride + (mv < 0.05 ? sx * 0.035 + cr * sx * 0.12 : 0) - cr * 0.05), sx * 0.14, mv > 0.05 ? lift * 0.55 - Math.max(0, c) * 0.18 * mv : 0); }
       const sw = Math.sin(ph) * 0.55 * Math.min(1, mv); hang('L', -sw); hang('R', sw);
-      const chalk = g === 'giz' && I.hasCue;
+      const chalk = g === 'giz' && I.hasCue, gt = this.gt, cw = chalk ? ease(gt, 0, 0.45) * (1 - ease(gt, 2.95, 3.3)) : 0, mix = THREE.MathUtils.lerp;
       if (I.hasCue) {
-        // taco de pé, apoiado no chão, ou inclinado ao andar
-        const tilt = Math.min(1, mv), px = ms * (0.30 - 0.04 * tilt), hz = 0.17 + 0.05 * tilt, cy = chalk ? 0.98 : 1.02 + 0.02 * tilt - cr * 0.3, D = v(-ms * (chalk ? 0.28 : 0.06), 1, chalk ? 0.42 : -0.10 + 0.55 * tilt).normalize(), G = v(px, cy, hz); grip(main, G.clone().add(v(ms * 0.075, -0.01, -0.02)), v(-ms * 0.8, 0.1, 0.6).normalize(), v(ms * 0.75, 0, 0.7).normalize()); this.fingers(main, this.tq[this.i('hand' + main)], fist, zero);
-        const butt = chalk ? 1.06 : cy / Math.max(0.5, D.y) + 0.0, tip = G.clone().addScaledVector(D, CUE - butt - 0.02 + (tilt > 0.1 ? -0.10 : 0)); this.cueOn = true; this.cueTip.copy(tip).multiplyScalar(h).applyQuaternion(this.group.quaternion).add(this.group.position); this.cueDir.copy(D).applyQuaternion(this.group.quaternion);
-        if (chalk) { const w = Math.sin(this.gt * 13) * 0.35, T = tip.clone().add(v(0, 0.02, 0)), H = delta(A[off], BN[off], v(ms * 0.75, 0.15 + w * 0.2, 0.55 + w * 0.4).normalize(), v(-ms * 0.3, 1, 0.1)); const T2 = T.clone().add(v(-ms * 0.10, 0.01, -0.085)); T2.y = Math.min(T2.y, 1.62); this.arm(off, T2, H, v(-ms, -0.6, -0.3)); this.fingers(off, H, [[0.4, 0.5, 0.4], [0.7, 0.7, 0.4], [0.75, 0.75, 0.4], [1, 1, 0.6], [1.1, 1.1, 0.6]], zero); this.chalkPos = T.clone().multiplyScalar(h).applyQuaternion(this.group.quaternion).add(this.group.position); headTo(0.22, ms * -0.18); }
+        // taco de pé, apoiado no chão, ou inclinado ao andar; no giz ele sobe cruzado, com a sola perto dos olhos
+        const tilt = Math.min(1, mv), px = ms * (0.30 - 0.04 * tilt), hz = 0.17 + 0.05 * tilt, cy = mix(1.02 + 0.02 * tilt - cr * 0.3, 1.05, cw), D = v(-ms * mix(0.06, 0.50, cw), 1, mix(-0.10 + 0.55 * tilt, 0.38, cw)).normalize(), G = v(px, cy, hz); grip(main, G.clone().add(v(ms * 0.075, -0.01, -0.02)), v(-ms * 0.8, 0.1, 0.6).normalize(), v(ms * 0.75, 0, 0.7).normalize()); this.fingers(main, this.tq[this.i('hand' + main)], fist, zero);
+        const butt = mix(cy / Math.max(0.5, D.y), 1.05, cw), tip = G.clone().addScaledVector(D, CUE - butt - 0.02 + (tilt > 0.1 ? -0.10 * (1 - cw) : 0)); this.cueOn = true; this.cueTip.copy(tip).multiplyScalar(h).applyQuaternion(this.group.quaternion).add(this.group.position); this.cueDir.copy(D).applyQuaternion(this.group.quaternion);
+        if (chalk) {
+          // o cubo sai do bolso, encaixa na sola, gira e balança em volta dela enquanto a outra mão rola o taco
+          k = 34; const s = off, sx = -ms, r = gt - 0.95, on = ease(gt, 0.95, 1.15) * (1 - ease(gt, 2.5, 2.65)), near = ease(gt, 0.45, 0.95) * (1 - ease(gt, 2.65, 3.1)); this.rub = on > 0.5 ? r : -1; this.cueRoll = Math.sin(r * 4.3) * 0.75 * on;
+          const Q0 = new THREE.Quaternion().setFromUnitVectors(UP, D), side = v(1, 0, 0).applyQuaternion(Q0).applyAxisAngle(D, r * 5.6), turn = new THREE.Quaternion().setFromAxisAngle(side, 0.24 * on).multiply(new THREE.Quaternion().setFromAxisAngle(D, Math.sin(r * 8.6) * 0.62 * on)), lift = 0.004 * Math.max(0, Math.sin(r * 5.2)) * on + (1 - on) * 0.03;
+          const H0 = delta(A[s], BN[s], v(ms * 0.86, -0.12, 0.42).normalize(), D.clone().add(v(sx * 0.25, 0, 0))), grab = v(0, 0.011, 0).applyQuaternion(Q0), ha = A[s].clone().applyQuaternion(H0), hb = BN[s].clone().applyQuaternion(H0), wr = grab.clone().addScaledVector(ha, -0.128).addScaledVector(hb, 0.047);
+          const HT = turn.clone().multiply(H0), PT = tip.clone().addScaledVector(D, lift).add(wr.clone().applyQuaternion(turn)), HP = delta(A[s], BN[s], v(-sx * 0.15, -0.95, 0.25).normalize(), v(sx, 0.05, 0.15)), PP = v(sx * 0.235, 0.93, 0.07), H = HP.slerp(HT, near), P = PP.lerp(PT, near).add(v(0, 0, Math.sin(near * Math.PI) * 0.10));
+          this.arm(s, P, H, v(sx, -0.9, -0.25)); this.fingers(s, H, [[0.30, 0.42, 0.30], [0.62, 0.62, 0.34], [0.66, 0.70, 0.36], [0.95, 0.95, 0.6], [1.1, 1.1, 0.7]], [0.05, 0, 0, 0, 0]);
+          const inv0 = H0.clone().invert(), at = P.clone().sub(wr.clone().applyQuaternion(inv0).applyQuaternion(H)), cq = H.clone().multiply(inv0).multiply(Q0); if (gt > 0.4 && gt < 3.1) { this.chalkPos = at.multiplyScalar(h).applyQuaternion(this.group.quaternion).add(this.group.position); this.chalkQ.copy(this.group.quaternion).multiply(cq); }
+          headTo(0.30 * cw, ms * -0.10 * cw);
+        }
       }
       const ox = -ms;
       if (g === 'aceno') { const w = Math.sin(this.gt * 9) * 0.35, H = delta(A[off], BN[off], v(ox * 0.25 + w * 0.6, 1, 0.1).normalize(), v(0, 0, -1)); this.arm(off, v(ox * (0.34 + w * 0.10), 1.62, 0.20), H, v(ox, -0.8, -0.3)); this.fingers(off, H, [[0, 0, 0], [0.05, 0.1, 0.05], [0.05, 0.1, 0.05], [0.05, 0.1, 0.05], [0.05, 0.1, 0.05]], [0.2, 0.1, 0, -0.1, -0.2]); }
@@ -227,15 +278,39 @@ export class Avatar {
       if (g === 'palmas') { const c = Math.abs(Math.sin(this.gt * 9)) * 0.09; for (const s of ['L', 'R'] as const) { const sx = s === 'L' ? 1 : -1, H = delta(A[s], BN[s], v(-sx * 0.15, 0.55, 0.9).normalize(), v(sx, 0, 0.05)); this.arm(s, v(sx * (0.045 + c), 1.20, 0.30), H, v(sx, -0.9, -0.2)); this.fingers(s, H, relaxed.map((q) => q.map((r) => r * 0.3)), zero); } this.cueOn = false; }
       const gz = I.lookAt ? toL(I.lookAt).sub(v(0, 1.62, 0)).normalize().applyQuaternion(this.tq[this.i('head')].clone().invert()) : v(Math.sin(this.t * 0.37) * 0.08, 0, 1); if (gz.z > 0.5) this.gaze.lerp(gz.set(clamp(gz.x, -0.4, 0.4), clamp(gz.y, -0.3, 0.3), 1), 1 - Math.exp(-8 * dt));
     }
+    if (!I.aim) this.object(I, off, -ms, toL, spine, headTo, relaxed, zero, hip);
     // suaviza e grava nos ossos
     const R = rig, f = this.fresh ? 1 : 1 - Math.exp(-k * dt); this.hipsOff.lerp(hip, f); this.fresh = false;
     for (let i = 0; i < R.names.length; i++) this.dq[i].slerp(this.tq[i], f);
     const wq: Qt[] = R.restQ.map((q, i) => this.dq[i].clone().multiply(q));
     for (let i = 0; i < R.names.length; i++) { const p = R.parent[i], b = this.bones[i]; if (p < 0) { b.position.copy(this.hipsOff); b.quaternion.copy(wq[i]); } else { const iq = wq[p].clone().invert(); b.position.copy(R.rest[i]).sub(R.rest[p]); if (/^(farm|hand)/.test(R.names[i])) b.position.multiplyScalar(L.arms); b.position.applyQuaternion(R.restQ[p].clone().invert()); b.quaternion.copy(iq.multiply(wq[i])); } }
     this.group.updateMatrixWorld(true); this.bones[this.i('head')].getWorldPosition(this.headPos);
+    if (I.bottle !== null && I.bottle !== undefined) this.carry(off); else this.bottlePos = null;
   }
+  /** Mão que segura a garrafa: `P` é o meio da pegada, `U` o eixo da garrafa e `back` para onde aponta o dorso. */
+  private hold(s: 'L' | 'R', P: V, U: V, back: V) { const b = back.clone().addScaledVector(U, -back.dot(U)).normalize(), a = s === 'L' ? b.clone().cross(U) : U.clone().cross(b); return { T: P.clone().addScaledVector(a, -PALM[0]).addScaledVector(b, PALM[1]), H: delta(A[s], BN[s], a, b) }; }
+  /** Pegar na geladeira, segurar, beber e apoiar na tabela, com a mão que não segura o taco. */
+  private object(I: AvatarInput, s: 'L' | 'R', sx: number, toL: (p: V) => V, spine: (p: number, y: number, r?: number) => void, headTo: (p: number, y: number) => void, relaxed: number[][], zero: number[], hip: V) {
+    const g = I.gesture, t = this.gt, has = I.bottle !== null && I.bottle !== undefined, R = I.reach, move = (g === 'pegar' || g === 'apoiar') && !!R?.length, sit = I.state === 'sentado'; if (!has && !move) return; if (g === 'aceno' || g === 'joinha' || g === 'palmas' || g === 'giz') return;
+    const h = this.look.height, wrap = [[0.55, 0.5, 0.35], [0.72, 0.95, 0.6], [0.76, 0.98, 0.6], [0.8, 1.0, 0.62], [0.82, 1.0, 0.65]], hips = (p: number, y = 0) => { this.P[this.i('hips')].copy(hip); spine(p, y); };
+    const w = g === 'beber' ? ease(t, 0, 0.75) * (1 - ease(t, 2.1, 2.8)) : 0, reach = move ? (g === 'pegar' ? ease(t, 0, 0.42) * (1 - ease(t, 1.3, 2.0)) : ease(t, 0, 0.5) * (1 - ease(t, 0.65, 1.15))) : 0;
+    if (move && !sit) { hips(0.03 + reach * (g === 'apoiar' ? 0.34 : 0.2), -sx * reach * 0.3); headTo(0.2 * reach + I.pitch * (1 - reach), 0); }
+    const up = v(sx * 0.10, 1, 0.16).normalize(), rest = sit ? v(sx * 0.19, hip.y + 0.27, 0.30) : v(sx * 0.215, 1.17 - I.crouch * 0.36, 0.33), H0 = this.hold(s, rest, up, v(sx, 0, -0.35)); let T = H0.T, H = H0.H;
+    if (!has && !(move && reach > 0.02)) return;
+    if (!has) { const hg = this.at('uarm' + s).clone().add(v(sx * 0.08, -0.5, 0.05)); T = hg; H = delta(A[s], BN[s], v(sx * 0.05, -0.96, 0.18).normalize(), v(sx, 0.05, 0.15)); }
+    if (move) { const pts = R!.map((p) => toL(p)), a = pts[0], b = pts[pts.length - 1], q = g === 'pegar' ? ease(t, 0.5, 0.95) : 1, p = a.clone().lerp(b, q), o = this.hold(s, p.add(v(0, (BOTTLE.grip / h) * q, 0)), UP, v(sx, 0, 0)); T.lerp(o.T, reach); H.slerp(o.H, reach); }
+    if (w > 0) {
+      // a cabeça vai para trás e a garrafa inclina mais conforme esvazia
+      const tip = ease(t, 0.7, 1.35) * (1 - ease(t, 1.9, 2.25)); headTo(-0.42 * tip * w + I.pitch * 0.3, 0); const head = this.tq[this.i('head')], mouth = this.at('head').clone().add(v(0, 0.019, 0.112).applyQuaternion(head)), a = 0.55 - tip * (0.62 + 0.75 * (1 - (I.bottle ?? 1))), U = v(-sx * 0.30, Math.sin(a), -Math.cos(a)).normalize(), P = mouth.addScaledVector(U, -(BOTTLE.h - BOTTLE.grip) / h), o = this.hold(s, P, U, v(sx, -0.45, 0.15)); T.lerp(o.T, w); H.slerp(o.H, w);
+    }
+    this.arm(s, T, H, v(sx * 0.8, -1, -0.35)); const open = move && !has ? 0.35 : 1; this.fingers(s, H, wrap.map((q, i) => q.map((c, j) => relaxed[i][j] * (1 - open) + c * open)), zero);
+  }
+  /** Garrafa presa à palma, a partir da mão já suavizada. */
+  private carry(s: 'L' | 'R') { const q = this.group.quaternion.clone().multiply(this.dq[this.i('hand' + s)]), h = this.look.height, U = FW.clone().applyQuaternion(q), P = this.boneWorld('hand' + s).addScaledVector(A[s].clone().applyQuaternion(q), PALM[0] * h).addScaledVector(BN[s].clone().applyQuaternion(q), -PALM[1] * h); this.bottlePos = P.addScaledVector(U, -BOTTLE.grip); this.bottleQ.setFromUnitVectors(UP, U); }
   boneWorld(n: string) { return this.bones[this.i(n)].getWorldPosition(v()); }
 }
 const CUE = 1.47, CUE_GRIP = 1.0;
+/** Do punho ao centro da pegada: ao longo dos dedos e para fora da palma. */
+const PALM = [0.082, 0.046];
 export const avatarReady = () => !!rig;
 export const specOf = (id: 'pool9' | 'snooker12') => TABLES[id];

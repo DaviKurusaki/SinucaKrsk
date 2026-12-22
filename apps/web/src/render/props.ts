@@ -63,14 +63,17 @@ export class Balls3D {
 }
 
 export const CUE_LEN = 1.47;
-export const CUE_BODIES = [['#2a120a', '#7b3a1c', '#d8c08a'], ['#0f1a14', '#1d4a35', '#c9a14a'], ['#120f1c', '#3a1f52', '#d9d3c4'], ['#111', '#26272b', '#b8322a'], ['#0b0d18', '#1b2a5c', '#ffcf5a']];
-export const CUE_WRAPS = ['#1a1715', '#d9cfb8', '#5b1f1c', '#23402f'];
+export const CUE_BODIES = [['#2a120a', '#7b3a1c', '#d8c08a'], ['#0f1a14', '#1d4a35', '#c9a14a'], ['#120f1c', '#3a1f52', '#d9d3c4'], ['#111', '#26272b', '#b8322a'], ['#0b0d18', '#1b2a5c', '#ffcf5a'], ['#0d2f3a', '#1c7f92', '#efe8d6'], ['#cfc8b8', '#f1ece0', '#b8923f'], ['#3a1206', '#b5501c', '#15171b']];
+export const CUE_WRAPS = ['#1a1715', '#d9cfb8', '#5b1f1c', '#23402f', '#23345c', '#b5501c'];
+/** Sola: couro cru quando seca, cor do giz quando coberta. */
+const LEATHER = new THREE.Color('#6b4a30');
+export function tintTip(cue: THREE.Object3D, level: number, color: string) { const m = cue.userData.tip as THREE.MeshStandardMaterial | undefined; if (m) m.color.set(color).lerp(LEATHER, 1 - Math.min(1, level * 1.6)); }
 /** Taco com a sola na origem, apontando para +z. O corpo se estende para -z. */
 export function makeCue(body = 0, wrap = 0) {
   const g = new THREE.Group(), [d, l, inlay] = CUE_BODIES[body] ?? CUE_BODIES[0];
   const lathe = (pts: [number, number][], m: THREE.Material) => { const q = new THREE.LatheGeometry(pts.map(([r, z]) => new THREE.Vector2(r, z)), 20); q.rotateX(-Math.PI / 2); const k = new THREE.Mesh(q, m); k.castShadow = pts[pts.length - 1][1] - pts[0][1] > 0.2; g.add(k); return k; };
   const maple = wood('#c79a5e', '#ecd0a0', 31, 3), bw = wood(d, l, 41, 4);
-  lathe([[0, 0], [0.0045, 0.0004], [0.0062, 0.003], [0.0064, 0.006]], std({ color: '#3f79b5', roughness: 0.95 }));
+  const tip = std({ color: '#3f79b5', roughness: 0.95 }); g.userData.tip = tip; lathe([[0, 0], [0.0045, 0.0004], [0.0062, 0.003], [0.0064, 0.006]], tip);
   lathe([[0.0064, 0.006], [0.0066, 0.03]], std({ color: '#f1ece0', roughness: 0.35 }));
   const mt = tex(maple.map, [3, 1]); mt.rotation = Math.PI / 2; lathe([[0.0066, 0.03], [0.0072, 0.3], [0.0103, 0.735]], std({ map: mt, roughness: 0.38 }));
   lathe([[0.0106, 0.735], [0.0106, 0.755]], std({ color: '#c9ae6a', metalness: 0.9, roughness: 0.25 }));
@@ -87,4 +90,32 @@ export function makeRest() {
   const br = std({ color: '#c9a14a', metalness: 0.9, roughness: 0.3 }), h = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.004, 8, 24, Math.PI), br), v = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.0035, 8, 16, Math.PI), br); v.rotation.z = Math.PI; v.position.y = 0.043; h.castShadow = st.castShadow = true;
   g.add(st, h, v); return g;
 }
-export const makeChalk = () => { const g = new THREE.Group(), a = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.018, 0.022), std({ color: '#26508a', roughness: 1 })), b = new THREE.Mesh(new THREE.BoxGeometry(0.0225, 0.014, 0.0225), std({ color: '#e8e2d2', roughness: 0.9 })); b.position.y = -0.0035; g.add(a, b); a.castShadow = true; return g; };
+/** Cubo de giz com a cavidade virada para -y, por onde a sola entra. Origem no fundo da cavidade. */
+export function makeChalk(color = '#3f79b5') {
+  const g = new THREE.Group(), chalk = std({ color, roughness: 1 }), paper = std({ color: new THREE.Color(color).lerp(new THREE.Color('#1c2430'), 0.55), roughness: 0.85 }), S = 0.0225;
+  const cup = new THREE.Shape(); cup.moveTo(-S / 2, -S / 2); cup.lineTo(S / 2, -S / 2); cup.lineTo(S / 2, S / 2); cup.lineTo(-S / 2, S / 2); cup.closePath(); const hole = new THREE.Path(); hole.absarc(0, 0, 0.0074, 0, Math.PI * 2, true); cup.holes.push(hole);
+  const ring = new THREE.Mesh(new THREE.ExtrudeGeometry(cup, { depth: 0.006, bevelEnabled: false, curveSegments: 14 }).rotateX(Math.PI / 2), chalk), body = new THREE.Mesh(new THREE.BoxGeometry(S, 0.004, S).translate(0, 0.002, 0), chalk), wrap = new THREE.Mesh(new THREE.BoxGeometry(S + 0.0006, 0.013, S + 0.0006).translate(0, 0.0105, 0), paper);
+  g.add(ring, body, wrap); g.userData.setColor = (c: string) => { chalk.color.set(c); paper.color.set(c).lerp(new THREE.Color('#1c2430'), 0.55); }; return g;
+}
+/** Pó que se solta da sola. A animação sai do relógio do gesto, sem estado por partícula. */
+export function makeDust() {
+  const m = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.0011), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0.75, depthWrite: false }), 26), M = new THREE.Matrix4(); m.frustumCulled = false; m.visible = false;
+  const f = (n: number) => { const q = Math.sin(n * 91.7) * 43758.5; return q - Math.floor(q); };
+  m.userData.set = (t: number, color: string) => { (m.material as THREE.MeshBasicMaterial).color.set(color); for (let i = 0; i < m.count; i++) { const life = 0.9, k = (t + f(i) * life) % life, a = f(i + 50) * 6.28, r = 0.008 + k * (0.012 + 0.03 * f(i + 90)), s = t < k ? 0 : (1 - k / life) * (0.5 + f(i + 20)); m.setMatrixAt(i, M.makeScale(s, s, s).setPosition(Math.cos(a) * r, -0.004 - k * k * 0.16, Math.sin(a) * r)); } m.instanceMatrix.needsUpdate = true; };
+  return m;
+}
+
+/** Garrafa long neck. Origem na base, boca para +y. */
+export const BOTTLE = { h: 0.228, r: 0.0305, grip: 0.075 };
+const PROFILE: [number, number][] = [[0, 0], [0.028, 0], [0.0305, 0.006], [0.0305, 0.125], [0.027, 0.146], [0.0165, 0.168], [0.0128, 0.19], [0.0122, 0.215], [0.0142, 0.217], [0.0142, 0.226], [0.0112, 0.228]];
+export const bottleGeo = (seg = 20) => new THREE.LatheGeometry(PROFILE.map((q) => new THREE.Vector2(...q)), seg);
+export const beerLabel = () => tex(canvas(512, 128, (c) => { c.fillStyle = '#efe3c2'; c.fillRect(0, 0, 512, 128); c.fillStyle = '#a3231d'; c.fillRect(0, 0, 512, 16); c.fillRect(0, 112, 512, 16); c.textAlign = 'center'; c.textBaseline = 'middle'; for (const x of [128, 384]) { c.fillStyle = '#a3231d'; c.font = '50px Bevan, serif'; c.fillText('KRSK', x, 56); c.fillStyle = '#2a1a10'; c.font = '600 20px "Barlow Semi Condensed"'; c.fillText('CERVEJA DA CASA', x, 94); } }), [1, 1]);
+export function makeBottle() {
+  const g = new THREE.Group(), beer = new THREE.Mesh(new THREE.LatheGeometry([[0, 0.004], [0.0285, 0.004], [0.0285, 0.124], [0.025, 0.146], [0.015, 0.168], [0.0112, 0.19], [0, 0.19]].map((q) => new THREE.Vector2(...q)), 18), std({ color: '#c9780f', roughness: 0.25, emissive: '#5a2c00', emissiveIntensity: 0.35 })), top = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+  (beer.material as THREE.MeshStandardMaterial).clippingPlanes = [top]; (beer.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+  const glass = new THREE.Mesh(bottleGeo(24), new THREE.MeshStandardMaterial({ color: '#4a2207', roughness: 0.08, transparent: true, opacity: 0.62, side: THREE.DoubleSide, envMapIntensity: 1.6, depthWrite: false })), lab = new THREE.Mesh(new THREE.CylinderGeometry(0.0309, 0.0309, 0.062, 24, 1, true).translate(0, 0.072, 0), std({ map: beerLabel(), roughness: 0.8 }));
+  glass.castShadow = true; glass.renderOrder = 2; g.add(beer, glass, lab);
+  /** O nível da cerveja fica na horizontal mesmo com a garrafa inclinada. */
+  g.userData.level = (fill: number) => { beer.visible = fill > 0.01; if (!beer.visible) return; const up = new THREE.Vector3(0, 1, 0).applyQuaternion(g.quaternion), mid = new THREE.Vector3(0, 0.004 + fill * 0.165, 0).applyQuaternion(g.quaternion).add(g.position); void up; top.constant = mid.y; };
+  return g;
+}

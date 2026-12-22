@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import { DEFAULT_LOOK, decodeScenario, encodeClient, encodeScenario, parseClient, parseReplay, type RoomSettings, type ServerMsg } from '@krsk/protocol';
+import { DEFAULT_LOOK, PROTOCOL, parseLook, decodeScenario, encodeClient, encodeScenario, parseClient, parseReplay, type RoomSettings, type ServerMsg } from '@krsk/protocol';
 import { createGame } from '@krsk/rules';
 import { startServer } from '../apps/server/src/server.ts';
 import { supabaseStore } from '../apps/server/src/store.ts';
@@ -19,7 +19,7 @@ class Bot {
     this.ws = new WebSocket(`ws://127.0.0.1:${srv.port}/ws`, { origin: 'http://localhost:5173' });
     this.ws.on('message', (d) => { const m = JSON.parse(d.toString()) as ServerMsg; if (this.delay) setTimeout(() => this.log.push(m), this.delay * (0.7 + Math.random() * 0.6)); else this.log.push(m); });
     await new Promise((r) => this.ws.once('open', r));
-    this.send('hello', { v: 1, look: { ...DEFAULT_LOOK, name: this.name }, token });
+    this.send('hello', { v: PROTOCOL, look: { ...DEFAULT_LOOK, name: this.name }, token });
     this.token = (await this.until('welcome')).token; return this;
   }
   send(t: Parameters<typeof encodeClient>[0], d: object = {}) { const s = encodeClient(t, d); if (this.delay) setTimeout(() => this.ws.send(s), this.delay); else this.ws.send(s); }
@@ -37,6 +37,9 @@ const room = async (n: number, s = S(), delay = 0) => {
 };
 const start = async (bs: Bot[]) => { bs.forEach((b) => b.send('ready', { on: true })); await Promise.all(bs.map((b) => b.until('match'))); return bs[0].m.g.turn; };
 
+describe('personagem salvo antes das novas opções', () => {
+  it('é aceito e completa o que falta', () => { const old: Record<string, unknown> = { ...DEFAULT_LOOK, name: 'Davi', skin: 5 }; for (const k of ['hat', 'neck', 'ear', 'lens', 'mark', 'pattern', 'tattoo', 'patC', 'hatC']) delete old[k]; expect(parseLook(old)).toMatchObject({ name: 'Davi', skin: 5, hat: 0, pattern: 0, patC: 0 }); expect(parseLook({ ...old, hat: 99 })).toBeNull(); });
+});
 describe('protocolo', () => {
   it('rejeita valores não finitos, campos trocados e tamanho', () => {
     const ok = { id: 'abcdefgh1', rev: 1, turn: 0, dir: 0, force: 0.5, elev: 0, ox: 0, oy: 0, call: null };

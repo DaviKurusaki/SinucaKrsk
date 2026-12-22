@@ -107,6 +107,16 @@ describe('Contra o relógio e treino', () => {
   it('treino e laboratório aceitam posição e repõem a branca', () => { for (const m of ['treino', 'lab'] as const) { const g = game(m, true, { balls: [{ n: 0, x: 0, z: 0, on: true }, { n: 5, x: 0.3, z: 0, on: true }] }); play(g, [hit(5), pot(5), pot(0)]); expect(isOn(g, 0)).toBe(true); expect(g.phase).toBe('aim'); } });
 });
 
+describe('Giz', () => {
+  const S = { mode: 'treino', bestOf: 1, callAll: false, shotClock: 0, assist: false } as const, hitAt = (m: Match, ox: number, oy = 0) => { const r = m.shoot(0, I({ dir: Math.PI / 2, force: 0.05, ox, oy })); if ('err' in r) throw new Error(r.err); m.settle(); return r.rec.strike.miss; };
+  it('com giz não espana nem no efeito máximo; seco espana fora do centro', () => {
+    for (let k = 0; k < 24; k++) { const m = new Match(S, 3, ['a']), a = (k / 24) * 6.2832; m.chalk[0] = 0.03; expect(hitAt(m, Math.cos(a) * 0.7, Math.sin(a) * 0.7)).toBe(false); }
+    const m = new Match(S, 3, ['a']); m.chalk[0] = 0; expect(hitAt(m, 0.4)).toBe(true); expect(hitAt(m, 0.1)).toBe(false); m.doChalk(0, 1); expect(m.pub().chalkC[0]).toBe(1); expect(hitAt(m, 0.4)).toBe(false);
+  });
+  it('a camada gasta mais com efeito e acaba', () => {
+    const shots = (ox: number) => { const m = new Match(S, 3, ['a']); let n = 0; while (m.chalk[0] > 0 && n < 20) { hitAt(m, ox); n++; } return n; }; expect(shots(0)).toBe(7); expect(shots(0.7)).toBeLessThan(5); expect(shots(0.7)).toBeGreaterThan(2);
+  });
+});
 describe('Arcade', () => {
   const S = { mode: 'arcade', bestOf: 1, callAll: false, shotClock: 30, assist: false } as const;
   const mk = (pw: (keyof typeof POWERS)[]) => { const m = new Match(S, 2, ['a', 'b'], [pw, pw]); m.g.isBreak = false; m.g.bih = null; m.g.arcade!.energy = [4, 4]; return m; };
@@ -125,7 +135,7 @@ describe('Arcade', () => {
     const v = (s: { vx: number; vz: number }) => Math.hypot(s.vx, s.vz);
     m.g.arcade!.energy = [4, 4]; expect(v(cue(m, { power: 'estilingue' }).s) / v(base.s)).toBeCloseTo(1.2, 6);
     m.g.arcade!.energy = [4, 4]; const fr = cue(m, { power: 'freio' }); expect(fr.s).toEqual(base.s); expect(fr.tl.final[0]).not.toEqual(base.tl.final[0]);
-    m.g.arcade!.energy = [4, 4]; expect(cue(m, { power: 'giz', ox: 0.55 }).s.miss).toBe(false); expect(cue(m, { ox: 0.55 }).s.miss).toBe(true);
+    m.g.arcade!.energy = [4, 4]; m.chalk[0] = 0; expect(cue(m, { ox: 0.55 }).s.miss).toBe(true); const gz = cue(m, { power: 'giz', ox: 0.55 }).s; expect(gz.miss).toBe(false); expect(m.chalk[0]).toBe(0); m.chalk[0] = 1; expect(Math.abs(gz.wy)).toBeGreaterThan(Math.abs(cue(m, { ox: 0.55 }).s.wy)); m.chalk[0] = 1;
     expect(cue(m, {}).tl.final).toEqual(base.tl.final);
     const b = mk(['borracha', 'giz', 'sangue']); b.g.balls = b.g.balls.filter((q) => q.n === 0 || q.n === 1); const lone = (o: object) => simulate(TABLES.pool9, [{ n: 0, x: 0, z: 0, on: true }], { vx: 3, vz: 0, wx: 0, wy: 0, wz: 0, miss: false }, { mods: o, trackEnergy: true });
     const n = lone({}), k = lone({ rubber: true }); expect(k.dur).toBeGreaterThan(n.dur); expect(Math.max(...k.diag.energy)).toBeLessThanOrEqual(k.diag.e0);

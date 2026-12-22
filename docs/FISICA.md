@@ -12,7 +12,7 @@ Unidades SI, passo fixo de 1/240 s, contato mais próximo resolvido primeiro den
 | Restituição da borracha | 0,86 caindo com a velocidade, mínimo 0,60 | igual | aproximado |
 | Velocidade máxima do taco | 6,1 m/s (branca a 9,3 m/s) | igual | escolha de jogo |
 
-**Taco:** impulso fora do centro com taco de 0,54 kg, torque `r × J`, desvio lateral de até cerca de 1,3°. Fora da zona segura (0,50 R com giz cheio, 0,40 R sem giz) a sola escorrega.
+**Taco:** impulso fora do centro com taco de 0,54 kg, torque `r × J`, desvio lateral de até cerca de 1,3°. Com giz a zona segura é 0,72 R, mais do que o alcance do efeito no jogo, então a sola não escorrega. Sem giz ela cai para 0,28 R. Cada tacada gasta 0,16 da camada mais 0,22 vezes a distância do centro.
 **Pano:** deslizamento até a velocidade no ponto de contato zerar, depois rolamento e repouso, sem inversão.
 **Bolas:** atrito tangencial que cai com a velocidade, responsável pelo desvio de corte e pela transferência de efeito.
 **Bolas encostadas:** quando três ou mais se tocam, como na abertura, a compressão é integrada com contato de Hertz (passo de 2 µs, restituição próxima de 0,95). Resolver par a par concentrava a energia nas pontas do triângulo. Nesse caso não há atrito entre as bolas.

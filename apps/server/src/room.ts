@@ -144,7 +144,7 @@ export class Room {
   }
   private play(me: M, msg: ClientMsgOf<'shot'> | ClientMsgOf<'place'> | ClientMsgOf<'power'> | ClientMsgOf<'decide'> | ClientMsgOf<'chalk'>) {
     const g = this.match!, c = me.c!;
-    if (msg.t === 'chalk') { g.doChalk(me.seat); return this.all(this.matchMsg()); }
+    if (msg.t === 'chalk') { g.doChalk(me.seat, msg.c); return this.all(this.matchMsg()); }
     if ('id' in msg) { if (me.ids.includes(msg.id)) return this.to(c, { t: 'ack', id: msg.id }); }
     if (msg.rev !== g.rev) { this.err(c, 'desatualizado', 'A mesa mudou. Tente de novo.'); return this.to(c, this.matchMsg()); }
     if (msg.t === 'shot') {
@@ -257,7 +257,8 @@ export class Room {
   }
   private botTurn() {
     this.botAt = 0;
-    const g = this.match!, seat = this.actor(), b = botMove(g.pub(), seat, 'medio', randomInt(2 ** 31), 60);
+    const g = this.match!, seat = this.actor(); if (g.chalk[seat] < 0.4) g.doChalk(seat);
+    const b = botMove(g.pub(), seat, 'medio', randomInt(2 ** 31), 60);
     if (b.decision) { g.decide(seat, b.decision); this.arm(); return this.all(this.matchMsg({ lines: [g.msg], foul: false, seat })); }
     if (b.place) g.place(seat, b.place.x, b.place.z);
     if (this.shoot(seat, b.intent!)) { g.timeout(); this.after({ lines: [g.msg], foul: true, seat }); }

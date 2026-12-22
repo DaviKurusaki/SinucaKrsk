@@ -20,6 +20,10 @@ export class Sound {
     make('borracha', 0.2, (t, _i, q, v) => S((125 - 90 * t) * v, t) * E(t, 26) + 0.5 * S(265 * v, t) * E(t, 42) + (q() * 2 - 1) * E(t, 150) * 0.25);
     let lp = 0; make('couro', 0.35, (t, _i, q, v) => { lp += ((q() * 2 - 1) - lp) * 0.12; return S(92 * v, t) * E(t, 17) + lp * E(t, 13) * 1.6 + 0.35 * S(620, Math.max(0, t - 0.09)) * (t > 0.09 ? E(t - 0.09, 70) : 0); });
     lp = 0; make('trilho', 1.5, (t, _i, q) => { lp += ((q() * 2 - 1) - lp) * 0.06; const e = Math.min(1, t * 5) * (t < 1.15 ? 1 : E(t - 1.15, 12)); return lp * e * (0.7 + 0.3 * S(17 + t * 9, t)) + (t > 1.12 ? S(2600, t) * E(t - 1.12, 80) * 0.5 : 0); }, 2);
+    make('porta', 0.4, (t, _i, q, v) => S(70 * v, t) * E(t, 18) + (q() * 2 - 1) * E(t, 60) * 0.35 + S(310 * v, Math.max(0, t - 0.06)) * (t > 0.06 ? E(t - 0.06, 40) : 0) * 0.3, 2);
+    make('vidro', 0.35, (t, _i, q, v) => S(2150 * v, t) * E(t, 20) + 0.6 * S(3480 * v, t) * E(t, 28) + 0.4 * S(640 * v, t) * E(t, 45) + (q() * 2 - 1) * E(t, 500) * 0.4, 3);
+    make('tampa', 0.7, (t, _i, q) => (t < 0.02 ? (q() * 2 - 1) : 0) + (q() * 2 - 1) * Math.min(1, t * 60) * E(t, 7) * 0.45 + S(1900, t) * E(t, 70) * 0.5, 2);
+    make('gole', 0.24, (t, _i, q, v) => S((190 + 520 * t) * v, t) * Math.min(1, t * 30) * E(t, 17) + (q() * 2 - 1) * E(t, 45) * 0.06, 3);
     make('giz', 0.75, (t, _i, q) => { const s = Math.abs(Math.sin(t * 13)); return (q() * 2 - 1) * s * s * Math.min(1, t * 20) * E(Math.max(0, t - 0.6), 25) * (0.6 + 0.4 * S(3900, t)); }, 2);
     lp = 0; make('passo', 0.16, (t, _i, q, v) => { lp += ((q() * 2 - 1) - lp) * 0.22; return S(88 * v, t) * E(t, 45) + lp * E(t, 38) * 1.5; }, 4);
     make('falha', 0.16, (t, _i, q) => S(1700 - 5000 * t, t) * E(t, 40) + (q() * 2 - 1) * E(t, 70) * 0.7, 1);

@@ -4,7 +4,7 @@ import { GFX } from './build.ts';
 import { clearAmbient, measureAmbient } from './fastlight.ts';
 export type Quality = 'economico' | 'medio' | 'alto' | 'diagnostico';
 export const QUALITY: Record<Quality, { name: string; px: number; minPx: number; shadow: number; aa: boolean; fps: number; detail: number; mirror: number; aniso: number }> = {
-  economico: { name: 'Econômico', px: 0.85, minPx: 0.5, shadow: 1024, aa: false, fps: 60, detail: 0, mirror: 0, aniso: 4 },
+  economico: { name: 'Econômico', px: 0.85, minPx: 0.5, shadow: 1024, aa: false, fps: 60, detail: 0, mirror: 256, aniso: 4 },
   medio: { name: 'Médio', px: 1, minPx: 0.6, shadow: 1536, aa: true, fps: 60, detail: 1, mirror: 384, aniso: 8 },
   alto: { name: 'Alto', px: 1.5, minPx: 0.8, shadow: 2048, aa: true, fps: 60, detail: 1, mirror: 768, aniso: 16 },
   diagnostico: { name: 'Diagnóstico', px: 0.3, minPx: 0.3, shadow: 0, aa: false, fps: 60, detail: 0, mirror: 0, aniso: 1 },
@@ -23,7 +23,7 @@ export class Engine {
   constructor(host: HTMLElement, quality: Quality) {
     this.quality = quality; this.q = QUALITY[quality]; this.scale = this.q.px; GFX.detail = GFX.normals = this.q.detail > 0; GFX.sheen = quality === 'alto';
     this.r = new THREE.WebGLRenderer({ antialias: this.q.aa, powerPreference: 'high-performance' });
-    this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.shadowMap.enabled = this.q.shadow > 0; this.r.shadowMap.type = THREE.PCFShadowMap; this.r.shadowMap.autoUpdate = false;
+    this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.shadowMap.enabled = this.q.shadow > 0; this.r.shadowMap.type = THREE.PCFShadowMap; this.r.shadowMap.autoUpdate = false; this.r.localClippingEnabled = true;
     setAniso(Math.min(this.q.aniso, this.r.capabilities.getMaxAnisotropy()));
     host.prepend(this.r.domElement); this.cam.rotation.order = 'YXZ'; this.resize(); addEventListener('resize', () => this.resize());
   }

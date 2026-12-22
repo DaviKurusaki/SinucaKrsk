@@ -22,7 +22,9 @@ npm run dev
 | Tecla | Ação |
 |---|---|
 | WASD e mouse | Andar e olhar |
-| C, E | Agachar, interagir (sentar, espelho, música, relógio) |
+| C, E | Agachar, interagir (sentar, espelho, música, relógio, geladeira, apoiar a garrafa) |
+| G, J | Passar giz, trocar a cor do giz (azul, branco, verde, vinho) |
+| H | Beber a cerveja que está na mão |
 | Botão direito ou Espaço | Entrar e sair da mira |
 | Mouse, Shift | Mirar, mira fina |
 | W e S na mira | Baixar e levantar a cabeça |
@@ -31,9 +33,13 @@ npm run dev
 | Botão esquerdo: puxar e avançar | Bater. A velocidade do avanço vira força |
 | V, N, P | Trocar caçapa anunciada, anunciar defesa, push-out |
 | Q e Enter | Escolher e confirmar poder no Arcade |
-| G, R, T, Tab, Esc | Giz, gestos, chat, jogadores, pausa |
+| R, T, Tab, Esc | Gestos, chat, jogadores, pausa |
 | X, Z, B, L | No treino: prévia, voltar jogada, mover bolas, painel |
 | F3 | Desempenho e rede |
+
+**Giz:** com giz na sola o taco não espana, nem com o efeito no limite. Cada tacada gasta a camada, e efeito gasta mais: dura cerca de 7 tacadas no centro ou 4 com muito efeito. Sem giz, só o miolo da branca é seguro.
+
+**Cerveja:** pegue na geladeira do salão com E e beba com H. Com a garrafa na mão não dá para mirar: chegue na mesa e aperte E para apoiá-la na tabela.
 
 Tudo pode ser remapeado em Ajustes. Lá também há o modo "segurar para carregar e soltar".
 
@@ -77,7 +83,9 @@ No Render, em **Environment**, troque `ALLOWED_ORIGINS` pelo endereço exato do 
 
 ### Atualizar e reverter
 
-Um `git push` republica site e servidor. Para voltar, use **Deploys → Publish deploy** no Netlify e **Rollback** no Render. Publicar o servidor encerra as salas abertas, porque elas ficam em memória.
+**Selo "Powered by Netlify":** a Netlify coloca esse selo por fora, ele não está no código. Para tirar: **Project configuration → General → Powered by Netlify badge**, desligue e salve.
+
+Um `git push` republica site e servidor. Quando o protocolo muda (agora é o 2), os dois precisam ser publicados juntos. Para voltar, use **Deploys → Publish deploy** no Netlify e **Rollback** no Render. Publicar o servidor encerra as salas abertas, porque elas ficam em memória.
 
 ## Limites dos planos gratuitos
 

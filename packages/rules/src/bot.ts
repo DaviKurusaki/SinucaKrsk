@@ -80,7 +80,7 @@ export function botMove(p: MatchPublic, seat: number, level: Level, seed: number
     }
     if (bihOk(g, spot.x, spot.z)) { move.place = spot; cue.x = spot.x; cue.z = spot.z; }
   }
-  const safe = safeZone(p.chalk[seat]) - 0.02, ls = lines(g, targets, cue).slice(0, cfg.top);
+  const safe = Math.min(0.48, safeZone(p.chalk[seat]) - 0.02), ls = lines(g, targets, cue).slice(0, cfg.top);
   const team = teamOf(seat);
   type Cand = { i: Intent; s: number };
   let best: Cand | null = null;
