@@ -1,7 +1,7 @@
 /** Malha da mesa construída a partir da mesma geometria usada nos contatos físicos. */
 import * as THREE from 'three';
 import { tableGeo, type TableSpec } from '@krsk/physics';
-import { Builder, boxUV, std } from './build.ts';
+import { Builder, GFX, boxUV, std } from './build.ts';
 import { cloth, tex, wood } from './tex.ts';
 
 export interface TableStyle { cloth: string; woodDark: string; woodLight: string; metal: string; metalRough: number; legs: 'torneado' | 'laje' | 'torneio' }
@@ -14,7 +14,7 @@ export class Table3D {
     this.spec = spec; this.top = spec.height;
     const geo = tableGeo(spec), L = spec.length / 2, W = spec.width / 2, RW = spec.railWidth, H = spec.height, rt = spec.railTop, b = new Builder();
     const ct = cloth(st.cloth), wd = wood(st.woodDark, st.woodLight, 3);
-    const clothM = new THREE.MeshPhysicalMaterial({ map: tex(ct.map, [5, 5]), normalMap: tex(ct.normal, [5, 5], false), normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.95, sheen: 0.18, sheenRoughness: 0.5, sheenColor: new THREE.Color(st.cloth).lerp(new THREE.Color('#fff'), 0.35) });
+    const cm = { map: tex(ct.map, [5, 5]), normalMap: tex(ct.normal, [5, 5], false), normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.95 }, clothM = GFX.sheen ? new THREE.MeshPhysicalMaterial({ ...cm, sheen: 0.18, sheenRoughness: 0.5, sheenColor: new THREE.Color(st.cloth).lerp(new THREE.Color('#fff'), 0.35) }) : std(cm);
     const woodM = std({ map: tex(wd.map, [1, 3]), normalMap: tex(wd.normal, [1, 3], false), normalScale: new THREE.Vector2(0.25, 0.25), roughness: 0.32 });
     const metal = std({ color: st.metal, roughness: st.metalRough, metalness: 0.9 }), dark = std({ color: '#0d0b0a', roughness: 0.9, side: THREE.DoubleSide }), leather = std({ color: '#241812', roughness: 0.6, side: THREE.DoubleSide }), pearl = std({ color: '#efe8d6', roughness: 0.25 });
 

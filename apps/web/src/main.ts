@@ -11,14 +11,14 @@ import { World, type Actor } from './game/world.ts';
 import { Player } from './game/player.ts';
 import { LocalSession, OnlineSession, Playback, botLook, type Hooks, type Note, type Player as Who, type Session } from './game/session.ts';
 import { CHALLENGES, MIDNIGHT, banks, type Challenge } from './game/challenges.ts';
-import { avatarReady, loadAvatar, stance } from './render/avatar.ts';
+import { Avatar, avatarReady, loadAvatar, stance } from './render/avatar.ts';
 import { db, save, setUnlock, unlock, type KeyName } from './core/store.ts';
 import { sound } from './core/audio.ts';
 import { net, serverUrl } from './core/net.ts';
 import { Hud, type HudState } from './ui/hud.ts';
 import { Screens } from './ui/screens.ts';
 import { h } from './ui/dom.ts';
-import type { Quality } from './render/engine.ts';
+import { detectGpu, type Quality } from './render/engine.ts';
 
 const $ = (id: string) => document.getElementById(id)!, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const SPOTS: [number, number, number][] = [[-2.7, 1.9, 2.3], [2.5, -1.9, -0.9], [-2.6, -1.9, 0.9], [2.7, 2.0, -2.3], [0.8, 2.4, 3.1], [-0.6, 2.4, 3.1], [3.2, 0.4, -1.57], [-3.2, 0.2, 1.57]];
@@ -28,10 +28,11 @@ type Cam = 'atirador' | 'cacapa' | 'branca';
 export class App {
   world: World; player: Player; hud: Hud; sc: Screens; session: Session | null = null; parked: OnlineSession | null = null; assist = true; hotseat = false; muted = new Set<number>(); best: ShotRecord | null = null; lastReplay: ShotRecord | null = null; watchRec: ShotRecord | null = null; waitMore = 0; edCam = 'corpo'; chal: Challenge | null = null; tries = 0; hs: HudState = { call: null, callNeeded: false, push: false, sel: null, preview: false, edit: false, prompt: '' };
   private mode: 'menu' | 'jogo' | 'editor' | 'replay' = 'menu'; private last = 0; private t = 0; private poseT = 0; private hudT = 0; private pvT = 0; private pocketManual = -1; private defend = false; private rp = new Playback(); private rpCam: Cam = 'atirador'; private edYaw = 0; private self: Actor | null = null; private wasMine = false; private pendingCode = ''; private drag = -1; private onlineSeen = false; private restarts = 0; private evLog: SimEvent[] = []; private better_: ShotRecord | null = null; private ready = false; private marker: { x: number; z: number }[] = []; loadBytes = 0; firstPlay = 0; tutStep = -1;
+  private gpu: ReturnType<typeof detectGpu>;
   constructor() {
-    const q = qs.get('gfx') === 'diag' ? 'diagnostico' : db.set.quality; this.world = new World($('app'), q as Quality); this.hud = new Hud($('ui')); this.sc = new Screens(this, $('ui'));
+    this.gpu = detectGpu(); if (db.set.autoQ) db.set.quality = this.gpu.kind === 'dedicada' ? 'medio' : 'economico'; const q = qs.get('gfx') === 'diag' ? 'diagnostico' : db.set.quality; this.world = new World($('app'), q as Quality); this.hud = new Hud($('ui')); this.sc = new Screens(this, $('ui'));
     this.player = new Player(this.world, { strike: (f) => this.strike(f), canAim: () => this.canAim(), balls: () => this.session?.m?.g.balls ?? [], interact: () => this.interact(), key: (k) => this.key(k), click: (d) => this.click(d), uiOpen: () => !!this.sc.cur, hint: (s) => this.hud.toast(s), locked: (on) => { if (!on && this.mode === 'jogo' && !this.sc.cur && !this.player.fallback) this.sc.pause(); } }, this.world.eng.r.domElement);
-    sound.caption = (s) => this.hud.caption(s); net.onState = (s) => this.netState(s); net.on = (m) => { if (m.t === 'rooms') { this.sc.roomList(m.rooms); return; } if (m.t === 'err' && m.code === 'senha') { this.hud.toast(m.msg); this.sc.password(this.pendingCode); return; } if (m.t === 'err' && ['sem_sala', 'nao_encontrada', 'cheia'].includes(m.code) && !(this.net_?.room && m.code !== 'sem_sala')) { this.hud.toast(m.msg); if (this.net_) this.leave(); else this.sc.menu(); return; } (this.net_ ?? this.newOnline()).onMsg(m); };
+    sound.caption = (s) => this.hud.caption(s); net.onState = (s) => this.netState(s); net.on = (m) => { if (m.t === 'rooms') { this.sc.roomList(m.rooms); return; } if (m.t === 'err' && m.code === 'senha') { this.hud.toast(m.msg); this.sc.password(this.pendingCode); return; } if (m.t === 'err' && m.code === 'sem_sala' && !this.net_?.room) return; /* aviso atrasado de uma sala da qual já saímos */ if (m.t === 'err' && ['sem_sala', 'nao_encontrada', 'cheia'].includes(m.code) && !(this.net_?.room && m.code !== 'sem_sala')) { this.hud.toast(m.msg); if (this.net_) this.leave(); else this.sc.menu(); return; } (this.net_ ?? this.newOnline()).onMsg(m); };
     addEventListener('keydown', (e) => { if (e.code === 'F3') { e.preventDefault(); this.hud.f3.hidden = !this.hud.f3.hidden; } if (e.code === 'F4' && (import.meta.env.DEV || qs.has('diag'))) { e.preventDefault(); this.world.debug = !this.world.debug; } if (e.code === 'Enter' && this.mode === 'jogo' && !this.sc.cur && this.session?.myTurn) this.confirmPower(); if (e.code === 'Escape' && this.mode === 'jogo' && this.player.fallback) { if (this.sc.cur) this.walk(); else { this.player.cancel(); this.sc.pause(); } } });
     addEventListener('mousemove', (e) => { if (this.mode === 'editor' && e.buttons & 1 && !(e.target as HTMLElement).closest('.panel')) this.edYaw += e.movementX * 0.01; }); addEventListener('pointerdown', () => { sound.unlock(); this.ambience(); }, { once: true });
     setUnlock((a) => { this.hud.toast(`Conquista: ${a.name}. ${a.prize}.`); sound.play('sino', null, 0.5, 1, 'ambiente'); }); this.applySettings(); if (import.meta.env.DEV || qs.has('diag')) (window as unknown as { __sk: unknown }).__sk = this.diag();
@@ -41,9 +42,18 @@ export class App {
   async boot() {
     const p = (s: string, f: number) => { $('loadt').textContent = s; $('loadb').style.width = `${f * 100}%`; }; p('Acendendo a luz da mesa', 0.15); await Promise.all([document.fonts.load('400 20px Bevan'), document.fonts.load('600 20px "Barlow Semi Condensed"'), document.fonts.load('700 20px "Barlow Semi Condensed"')]).catch(() => {});
     await new Promise((r) => setTimeout(r)); p('Montando o salão', 0.45); await new Promise((r) => setTimeout(r)); this.world.load(0, 'pool9'); this.world.setBalls(MODULES.bola8.rack(7)); p('Chamando os jogadores', 0.8); const av = loadAvatar('/modelos/personagem.glb').catch(() => this.hud.toast('Os personagens não carregaram. A mesa funciona mesmo assim.'));
-    await av; this.ready = true; $('load').style.opacity = '0'; setTimeout(() => $('load').remove(), 600); requestAnimationFrame((t) => { this.last = t; this.frame(t); });
+    await av; p('Aquecendo os tacos', 0.92); await this.warm(); this.ready = true; $('load').style.opacity = '0'; setTimeout(() => $('load').remove(), 600); requestAnimationFrame((t) => { this.last = t; this.frame(t); });
     this.loadBytes = performance.getEntriesByType('resource').reduce((a, r) => a + ((r as PerformanceResourceTiming).transferSize || 0), 0); const c = /^\/sala\/([A-Za-z0-9]{4,8})\/?$/.exec(location.pathname); this.sc.menu(); if (c) void this.joinRoom(c[1].toUpperCase());
   }
+  /** Compila materiais e aquece a física na tela de carregamento, para não engasgar na primeira tacada. */
+  private async warm() {
+    const w = this.world; simulate(w.spec, MODULES.bola8.rack(3), strike(w.spec, { dir: 0, power: 0.9, elev: 0.03, ox: 0, oy: 0 }), {});
+    if (avatarReady()) for (const [i, l] of [{ top: 2, hair: 6, pants: 0, glasses: 1, watch: 1 }, { top: 0, hair: 1, pants: 1, glove: 1 }].entries()) { const a = new Avatar({ ...db.look, ...l }); a.group.position.set(0, -50, 0); if (i) a.setLod(1); w.eng.scene.add(a.group); this.kept.push(a); }
+    await w.eng.r.compileAsync(w.eng.scene, w.eng.cam).catch(() => {}); for (const a of this.kept) a.group.visible = false;
+    w.eng.onSlow = () => { if (db.set.quality !== 'economico') { db.set.quality = 'economico'; save(); this.hud.toast('Deixei a imagem mais leve para manter a fluidez.'); } };
+    if (this.gpu.kind === 'software') setTimeout(() => this.hud.toast('O navegador está sem aceleração de vídeo. Ative "aceleração de hardware" nas configurações dele e reinicie.'), 1500);
+  }
+  private kept: Avatar[] = [];
   applySettings() { const s = db.set, r = document.documentElement; r.style.setProperty('--s', String(s.scale)); r.classList.toggle('hc', s.contrast); sound.volumes(); if (this.self) this.self.av.lefty = s.lefty; }
   preview(room: number, table: TableId) { if (this.session) return; this.world.load(room, table); this.world.setBalls(MODULES[table === 'snooker12' ? 'snooker6' : 'bola8'].rack(7)); this.ambience(); }
 
@@ -211,10 +221,10 @@ export class App {
       this.updateAim(dt); if (s instanceof LocalSession && s.players[1]?.type === 'bot' && !paused) this.botWalk(s);
       const gh = w.balls.ghost, bih = s.myTurn && s.m.g.bih && !this.player.aiming && !this.hs.edit ? this.player.cloth() : null; gh.visible = !!bih; if (bih) { gh.position.set(bih.x, w.H + s.spec.ballRadius, bih.z); (gh.material as THREE.MeshBasicMaterial).color.set(bihOk(s.m.g, bih.x, bih.z) ? '#ffffff' : '#e0523f'); }
       const a = this.self, p = this.player; if (a) { const I = a.inp, l = p.aimLine(); I.speed = Math.hypot(p.vel.x, p.vel.z); I.yaw = p.yaw; I.pitch = -p.pitch * 0.6; I.crouch = p.crouch; I.state = p.state; I.gesture = p.gesture; if (l && p.state !== 'recuperando') { I.aim = l; w.standAt(a); } else { I.aim = null; I.pos.copy(p.pos); } w.place(a, dt); }
-      for (const [id, q] of w.actors) if (q !== a) w.updateRemote(id, q, dt); w.clearView(p.aiming && p.state !== 'recuperando');
+      w.look(); for (const [id, q] of w.actors) if (q !== a) w.updateRemote(id, q, dt); w.clearView(p.aiming && p.state !== 'recuperando');
       if (s.kind === 'online' && net.state === 'online' && (this.poseT -= dt) <= 0) { this.poseT = 1 / 12; net.send('pose', { p: p.pose() }); }
     }
-    const c = w.eng.cam, f = c.getWorldDirection(V()); sound.listen(c.position, f); sound.music(); w.showDebug(s?.play ?? this.rp); w.update(this.t, db.set.flash ? dt : dt * 0.3); if (draw) w.render();
+    const c = w.eng.cam, f = c.getWorldDirection(V()); sound.listen(c.position, f); sound.music(); w.showDebug(s?.play ?? this.rp); w.update(this.t, db.set.flash ? dt : dt * 0.3); if (draw) w.render(!!s?.simulating || this.player.aiming || this.mode !== 'jogo');
     if ((this.hudT -= dt) <= 0) { this.hudT = 0.1; this.slow(); } this.tags();
   }
   private slow() {

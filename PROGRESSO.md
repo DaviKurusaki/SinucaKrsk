@@ -26,10 +26,20 @@ Atualizado em 22/12/2026.
 
 Ambiente dos testes: Chromium 153 sem janela, renderização por software (SwiftShader), 2 núcleos, sem placa de vídeo.
 
+## Otimização
+
+- Luzes do salão calculadas por vértice (`render/fastlight.ts`); móveis e paredes com material fosco barato. Perdem-se alguns reflexos coloridos no piso
+- Personagem distante e sombra usam uma malha única; quem está fora da tela não é desenhado
+- Resolução dinâmica nos três perfis, com alvo de 60 FPS. Se o mínimo não bastar, o jogo passa para o econômico e avisa
+- O perfil inicial vem da placa: médio com placa dedicada, econômico com vídeo integrado ou sem aceleração. Escolha manual nos Ajustes prevalece
+- Materiais e física são aquecidos na tela de carregamento
+- Corrigido: quem saía da sala e reabria o convite podia ser expulso por um aviso atrasado do servidor. Repetido 24 vezes sem falha
+
 ## Medidas
 
 - Transferência até o menu: 2,8 MB sem compressão, meta era 15 MB. ZIP com 1,7 MB
-- Cena: cerca de 225 chamadas de desenho e 425 mil triângulos no perfil médio, 371 mil no econômico
+- Cena após a otimização de 22/12/2026: 83 a 105 chamadas de desenho e 297 a 334 mil triângulos no médio (antes 158 a 224 e 381 a 425 mil), no mesmo ponto de cada salão
+- Tempo por quadro, só como comparação relativa por software, 1280×720, duas rodadas de cada versão no mesmo perfil. Médio: antes 530 a 742 ms, depois 437 a 703 ms. Econômico: antes 193 a 280 ms, depois 130 a 200 ms. A variação entre rodadas é grande; não converta em FPS
 - Física: abertura forte simulada em 50 a 110 ms nesta máquina
 - Rede: abertura com três pessoas na sala gera cerca de 340 KB no total
 - **FPS na RX 570: não medido.** Por software o quadro leva segundos, o que não diz nada sobre a sua placa. Abra F3 no seu PC e anote p50 e p95
@@ -47,6 +57,6 @@ Ambiente dos testes: Chromium 153 sem janela, renderização por software (Swift
 
 ## Próxima tarefa
 
-1. Jogar no Ryzen 5 1600 com RX 570, anotar F3 nos três perfis e ajustar o padrão se o médio ficar abaixo de 60 FPS
+1. Jogar no Ryzen 5 1600 com RX 570, anotar F3 nos três perfis depois da otimização e ajustar o padrão se o médio ficar abaixo de 60 FPS
 2. Calibrar a força do gesto (`power` em `apps/web/src/game/player.ts`) com o seu mouse
 3. Publicar seguindo o README e testar com um amigo em outra rede

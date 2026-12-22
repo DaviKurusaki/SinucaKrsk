@@ -9,6 +9,7 @@ import { Table3D } from '../render/table3d.ts';
 import { Balls3D, makeChalk, makeCue, makeRest } from '../render/props.ts';
 import { Avatar, stance, type AimLine, type AvatarInput } from '../render/avatar.ts';
 import { disposeTree } from '../render/build.ts';
+import { setRoomLights } from '../render/fastlight.ts';
 import { sound } from '../core/audio.ts';
 import type { Playback, ShotInfo } from './session.ts';
 
@@ -27,20 +28,20 @@ export class World {
     this.neutral = new THREE.Group(); const a = new THREE.DirectionalLight('#fff', 2), b = new THREE.DirectionalLight('#dfe8ff', 0.8); a.position.set(1.5, 3, 2); b.position.set(-2, 1.5, 1); this.neutral.add(a, b, new THREE.HemisphereLight('#fff', '#998', 0.8)); this.neutral.visible = false;
     this.eng.scene.add(this.ribbon, this.ghost, this.circle, this.dbg, this.neutral);
   }
+  private soft: THREE.Light[] = []; private frustum = new THREE.Frustum(); private pv = new THREE.Matrix4(); private ball = new THREE.Sphere(new THREE.Vector3(), 1.25); private empty = false; private mirN = 0;
   get spec() { return TABLES[this.tableId]; }
   get H() { return this.spec.height; }
   /** Troca de salão ou mesa: descarta os recursos anteriores por completo. */
   load(roomId: number, tableId: TableId, force = false) {
     if (!force && this.room?.id === roomId && this.tableId === tableId) return;
     if (this.room) { this.balls.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshPhysicalMaterial; if (m?.envMap) m.envMap = null; }); for (const l of this.room.lights) { l.removeFromParent(); (l as THREE.SpotLight).shadow?.map?.dispose(); l.dispose(); } if (this.mirror) { (this.mirror.userData.r as Reflector | undefined)?.dispose(); disposeTree(this.mirror); } disposeTree(this.root); this.root = new THREE.Group(); this.eng.scene.add(this.root); }
-    this.tableId = tableId; const S = this.spec, q = this.eng.q; this.room = buildRoom(roomId, Math.max(256, q.shadow), S.height, tableId === 'snooker12'); this.table = new Table3D(S, this.room.table); this.balls = new Balls3D(S, this.room.lamp, this.room.table.cloth, this.table.tray, q.detail);
-    this.root.add(this.room.group, ...this.room.lights, this.room.key.target, this.table.group, this.balls.group); this.eng.r.toneMappingExposure = this.room.exposure * 1.15; this.ghost.scale.setScalar(S.ballRadius); this.circle.position.y = S.height + 0.001;
-    if (this.eng.quality === 'diagnostico') for (const l of this.room.lights.slice(1, -1)) l.visible = false;
-    this.eng.light(S.height, this.table.group, this.balls.group, [...this.actors.values()].flatMap((a): THREE.Object3D[] => [a.av.group, a.cue]).concat(this.ribbon, this.circle)); this.makeMirror(); for (const l of this.room.lights) if ((l as THREE.PointLight).isPointLight) l.matrixAutoUpdate = true;
+    this.tableId = tableId; const S = this.spec, q = this.eng.q; this.room = buildRoom(roomId, Math.max(256, q.shadow), S.height, tableId === 'snooker12'); this.room.group.traverse((o) => { o.renderOrder = (o as THREE.Mesh).isMesh ? ((o as THREE.Mesh).material as THREE.ShaderMaterial).isShaderMaterial ? 3 : 1 : 0; }); this.table = new Table3D(S, this.room.table); this.balls = new Balls3D(S, this.room.lamp, this.room.table.cloth, this.table.tray, q.detail);
+    this.soft = this.room.lights.slice(1, -1); setRoomLights(this.soft); this.root.add(this.room.group, this.room.key, this.room.lights[this.room.lights.length - 1], this.room.key.target, this.table.group, this.balls.group); this.eng.r.toneMappingExposure = this.room.exposure * 1.15; this.ghost.scale.setScalar(S.ballRadius); this.circle.position.y = S.height + 0.001;
+    this.eng.light(S.height, this.table.group, this.balls.group, [...this.actors.values()].flatMap((a): THREE.Object3D[] => [a.av.group, a.cue]).concat(this.ribbon, this.circle)); this.makeMirror();
   }
   private makeMirror() {
     const m = this.room.mirror, q = this.eng.q, g = new THREE.Group(), fr = new THREE.Mesh(new THREE.BoxGeometry(m.w + 0.1, m.h + 0.1, 0.03), new THREE.MeshStandardMaterial({ color: '#4a2c16', roughness: 0.4 })); g.add(fr);
-    if (q.mirror) { const r = new Reflector(new THREE.PlaneGeometry(m.w, m.h), { textureWidth: q.mirror, textureHeight: Math.round((q.mirror * m.h) / m.w), color: 0xb9bdbd, multisample: 0 }); r.position.z = 0.018; const orig = r.onBeforeRender; r.onBeforeRender = (...a) => { const s = [...this.actors.values()].filter((x) => x.av.self); s.forEach((x) => { x.av.setSelf(false); }); orig.apply(r, a); s.forEach((x) => { x.av.setSelf(true); }); }; g.add(r); g.userData.r = r; }
+    if (q.mirror) { const r = new Reflector(new THREE.PlaneGeometry(m.w, m.h), { textureWidth: q.mirror, textureHeight: Math.round((q.mirror * m.h) / m.w), color: 0xb9bdbd, multisample: 0 }); r.position.z = 0.018; const orig = r.onBeforeRender; r.onBeforeRender = (...a) => { if (this.mirN++ % 2) return; const s = [...this.actors.values()].filter((x) => x.av.self); s.forEach((x) => { x.av.setSelf(false); }); orig.apply(r, a); s.forEach((x) => { x.av.setSelf(true); }); }; g.add(r); g.userData.r = r; }
     const flat = new THREE.Mesh(new THREE.PlaneGeometry(m.w, m.h), new THREE.MeshStandardMaterial({ color: '#8c9494', metalness: 1, roughness: 0.12 })); flat.position.z = 0.0165; g.add(flat); g.position.copy(m.pos); g.rotation.y = m.yaw; this.root.add(g); this.mirror = g;
   }
   setBalls(bs: BallPos[]) { this.balls.set(bs); }
@@ -79,7 +80,7 @@ export class World {
   }
   standAt(a: Actor) { const q = a.inp.aim!, st = stance(this.spec, { x: q.cue.x, z: q.cue.z, dir: q.dir }, a.av.lefty); a.inp.pos.set(st.hips.x, 0, st.hips.z); a.inp.yaw = Math.atan2(st.d.x, st.d.z); a.inp.speed = 0; }
   place(a: Actor, dt: number) {
-    const { av, inp } = a, cam = this.eng.cam; inp.lookAt = av.self ? null : cam.position.distanceTo(inp.pos) < 5 ? cam.position : null; av.update(dt, inp, this.spec); const d = cam.position.distanceTo(inp.pos); if (!av.self) av.setLod(this.eng.q.detail && d < 4.2 ? 0 : d < 1.6 ? 0 : 1);
+    const { av, inp } = a, cam = this.eng.cam; inp.lookAt = av.self ? null : cam.position.distanceTo(inp.pos) < 5 ? cam.position : null; av.update(dt, inp, this.spec); const d = cam.position.distanceTo(inp.pos); this.ball.center.set(inp.pos.x, inp.pos.y + 0.95, inp.pos.z); if (!av.self) av.setLod(!this.frustum.intersectsSphere(this.ball) ? 2 : d < (this.eng.q.detail && !this.eng.lite ? 3.2 : 1.5) ? 0 : 1);
     a.cue.visible = av.cueOn && inp.hasCue; a.cue.position.copy(av.cueTip); a.cue.quaternion.setFromUnitVectors(V(0, 0, 1), av.cueDir); a.chalk.visible = !!av.chalkPos; if (av.chalkPos) a.chalk.position.copy(av.chalkPos);
     if (inp.aim) { const st = stance(this.spec, { x: inp.aim.cue.x, z: inp.aim.cue.z, dir: inp.aim.dir }, av.lefty); a.rest.visible = st.rest; a.rest.position.set(inp.aim.cue.x - st.d.x * 0.5, this.H, inp.aim.cue.z - st.d.z * 0.5); a.rest.rotation.y = inp.yaw + 0.06; } else a.rest.visible = false;
   }
@@ -97,6 +98,7 @@ export class World {
 
   // ---- linhas ----
   lines(ls: { p: [number, number][]; c: string; w?: number; dash?: boolean }[], ghost: { x: number; z: number } | null = null) {
+    if (!ls.length && !ghost) { if (!this.empty) { this.empty = true; this.ribbon.visible = this.ghost.visible = false; } return; } this.empty = false;
     const pos: number[] = [], col: number[] = [], y = this.H + 0.0022, c = new THREE.Color();
     for (const l of ls) { c.set(l.c); const w = (l.w ?? 0.004) / 2; for (let i = 0; i + 1 < l.p.length; i++) { const [ax, az] = l.p[i], [bx, bz] = l.p[i + 1], d = Math.hypot(bx - ax, bz - az); if (d < 1e-5) continue; const nx = (-(bz - az) / d) * w, nz = ((bx - ax) / d) * w, seg = l.dash ? Math.ceil(d / 0.03) : 1; for (let k = 0; k < seg; k += l.dash ? 2 : 1) { const t0 = k / seg, t1 = Math.min(1, (k + 1) / seg), x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1; pos.push(x0 + nx, y, z0 + nz, x1 + nx, y, z1 + nz, x1 - nx, y, z1 - nz, x0 + nx, y, z0 + nz, x1 - nx, y, z1 - nz, x0 - nx, y, z0 - nz); for (let q = 0; q < 6; q++) col.push(c.r, c.g, c.b); } } }
     const g = this.ribbon.geometry; g.dispose(); this.ribbon.geometry = new THREE.BufferGeometry(); this.ribbon.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); this.ribbon.geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); this.ribbon.visible = pos.length > 0; this.ghost.visible = !!ghost; if (ghost) this.ghost.position.set(ghost.x, this.H + 0.003, ghost.z);
@@ -104,7 +106,9 @@ export class World {
   /** Diagnóstico em desenvolvimento: contatos, normais e vetores de giro da reprodução atual. */
   showDebug(p: Playback) { this.dbg.visible = this.debug && p.active; if (!this.dbg.visible) return; const pos: number[] = [], col: number[] = [], y = this.H + this.spec.ballRadius; for (const [n] of p.tracks) { const s = p.sample(n)!; pos.push(s.x, y, s.z, s.x + s.wx * 0.003, y + s.wy * 0.003, s.z + s.wz * 0.003); col.push(1, 0.3, 0.8, 1, 0.3, 0.8); } for (const e of p.events) if ('x' in e && Math.abs(e.t - p.t) < 0.4) { pos.push(e.x, y, e.z, e.x, y + 0.02 + e.v * 0.03, e.z); col.push(0.2, 1, 1, 0.2, 1, 1); } const g = this.dbg.geometry; g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); }
   update(t: number, dt: number) {
-    this.room.update(t, dt, this.streak); this.clockMin += dt / 12; this.room.setClock(this.clockMin); this.balls.update(); this.balls.sync(); const m = this.mirror?.userData.r as THREE.Object3D | undefined; if (m) { const c = this.eng.cam, d = c.position.distanceTo(this.room.mirror.pos), n = V(Math.sin(this.room.mirror.yaw), 0, Math.cos(this.room.mirror.yaw)); m.visible = d < 4.6 && c.getWorldDirection(V()).dot(n) < 0.1; }
+    this.room.update(t, dt, this.streak); setRoomLights(this.soft); this.clockMin += dt / 12; this.room.setClock(this.clockMin); this.balls.update(); this.balls.sync(); const m = this.mirror?.userData.r as THREE.Object3D | undefined; if (m) { const c = this.eng.cam, d = c.position.distanceTo(this.room.mirror.pos), n = V(Math.sin(this.room.mirror.yaw), 0, Math.cos(this.room.mirror.yaw)); m.visible = !this.eng.lite && d < 2.8 && c.getWorldDirection(V()).dot(n) < 0.1; }
   }
-  render() { this.eng.r.render(this.eng.scene, this.eng.cam); }
+  /** Antes dos avatares: campo de visão do quadro, para não desenhar quem está fora dele. */
+  look() { const c = this.eng.cam; c.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); }
+  render(moving = true) { this.eng.shadows(moving); this.eng.r.render(this.eng.scene, this.eng.cam); }
 }

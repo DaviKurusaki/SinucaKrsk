@@ -1,5 +1,7 @@
 /** Personagem articulado: peças do GLB, variações, postura por cinemática inversa e camadas aditivas. */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { GFX } from './build.ts';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { PALETTES, type Look, type Pose } from '@krsk/protocol';
@@ -44,12 +46,12 @@ const DETAIL: Partial<Record<Kind, string>> = {
 };
 function material(kind: Kind, color: string, rough: number, vc = false, gaze?: THREE.Vector3) {
   const m = new THREE.MeshStandardMaterial({ color, roughness: rough, vertexColors: vc, envMapIntensity: kind === 'pele' ? 0.8 : 0.9 });
-  m.customProgramCacheKey = () => 'av' + kind;
+  const det = GFX.detail; m.customProgramCacheKey = () => 'av' + kind + det;
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=position;');
     const N3 = 'varying vec3 vB;float h3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z)*2.-1.;}\n';
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + N3);
-    if (DETAIL[kind]) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `
+    if (DETAIL[kind] && det) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `
       {${DETAIL[kind]} float px=length(fwidth(vB)); float fd=smoothstep(.0014,.00025,px); vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float dt=dot(sx,r1)*faceDirection;vec3 gr=sign(dt)*(dFdx(hK)*r1+dFdy(hK)*r2);normal=normalize(abs(dt)*normal-aK*fd*gr);
       diffuseColor.rgb*=1.+hK*${kind === 'cabelo' ? '.22' : kind === 'jeans' ? '.10' : kind === 'couro' ? '.06' : '.03'}*fd; ${kind === 'jeans' ? 'diffuseColor.rgb*=1.+.35*n3(vB*vec3(9.,4.,9.))*smoothstep(-.02,.09,vB.z);' : ''}}`);
     if (kind === 'pele') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight+=diffuseColor.rgb*vec3(.16,.035,.015)*pow(1.-abs(dot(normal,normalize(vViewPosition))),2.);\n#include <opaque_fragment>');
@@ -87,22 +89,24 @@ export function stance(spec: TableSpec, a: { x: number; z: number; dir: number }
 
 export class Avatar {
   group = new THREE.Group(); look: Look; meshes: THREE.SkinnedMesh[] = []; private bones: THREE.Bone[] = []; private skel!: THREE.Skeleton; private dq: Qt[] = []; private tq: Qt[] = []; private hipsOff = v(); private P: V[] = [];
-  private phase = Math.random() * 6; private t = Math.random() * 20; gaze = v(0, 0, 1); lefty = false; headParts: THREE.Mesh[] = []; self = false; private lodNow = -1; cueTip = v(); cueDir = v(0, 0, 1); cueOn = false; private gt = 0; private lastG: string | undefined; private fresh = true; chalkPos: V | null = null; headPos = v(0, 1.62, 0);
+  private phase = Math.random() * 6; private t = Math.random() * 20; gaze = v(0, 0, 1); lefty = false; headParts: THREE.Mesh[] = []; self = false; private lodNow = -1; private far: THREE.SkinnedMesh | null = null; private farMat: THREE.Material | null = null; private shMat: THREE.Material | null = null; cueTip = v(); cueDir = v(0, 0, 1); cueOn = false; private gt = 0; private lastG: string | undefined; private fresh = true; chalkPos: V | null = null; headPos = v(0, 1.62, 0);
   constructor(look: Look) { this.look = look; this.rebuild(look); }
 
   /** Monta as peças escolhidas sobre um esqueleto compartilhado. */
   rebuild(look: Look) {
-    this.look = look; this.skel?.dispose(); for (const m of this.meshes) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } this.group.clear(); this.meshes = []; this.headParts = []; this.lodNow = -1; this.fresh = true;
+    this.look = look; this.skel?.dispose(); for (const m of this.meshes) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } this.dropFar(); this.group.clear(); this.meshes = []; this.headParts = []; this.lodNow = -1; this.faded = 1; this.fresh = true;
     if (!rig) return;
     const R = rig; this.bones = R.names.map((n) => { const b = new THREE.Bone(); b.name = n; return b; }); R.parent.forEach((p, i) => { if (p >= 0) this.bones[p].add(this.bones[i]); else this.group.add(this.bones[i]); });
     this.skel = new THREE.Skeleton(this.bones, R.rest.map((p, i) => new THREE.Matrix4().compose(p, R.restQ[i], v(1, 1, 1)).invert()));
     this.dq = R.rest.map(() => new THREE.Quaternion()); this.tq = R.rest.map(() => new THREE.Quaternion()); this.P = R.rest.map((p) => p.clone());
     const c = (k: keyof typeof PALETTES) => PALETTES[k][look[k]], jacket = look.top === 2;
+    const lows: THREE.BufferGeometry[] = [];
     const add = (n: string, kind: Kind, color: string, rough: number, head = false, both = true) => {
-      for (const [suf, lod] of both ? ([['', 0], ['_lo', 1]] as const) : ([['', 0]] as const)) {
-        const p = parts.get(n + suf); if (!p) continue;
-        const g = p.geo.clone(); this.shape(g, p.pos, n); const m = new THREE.SkinnedMesh(g, material(kind, color, rough, !!g.attributes.color, this.gaze));
-        m.bind(this.skel, new THREE.Matrix4()); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.userData.lod = both ? lod : -1; this.group.add(m); this.meshes.push(m); if (head) this.headParts.push(m);
+      for (const suf of both || n.startsWith('eye') ? ['', '_lo'] : ['']) {
+        const p = parts.get(n + suf) ?? (n.startsWith('eye') ? parts.get(n) : undefined); if (!p) continue;
+        const g = p.geo.clone(); this.shape(g, p.pos, n);
+        if (suf) { const k = new THREE.Color(n.startsWith('eye') ? '#d8d2c8' : color), v0 = g.attributes.color, a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length / 3; i++) { a[i * 3] = k.r * (v0 ? v0.getX(i) : 1); a[i * 3 + 1] = k.g * (v0 ? v0.getY(i) : 1); a[i * 3 + 2] = k.b * (v0 ? v0.getZ(i) : 1); } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); lows.push(g); continue; } const m = new THREE.SkinnedMesh(g, material(kind, color, rough, !!g.attributes.color, this.gaze));
+        m.bind(this.skel, new THREE.Matrix4()); m.receiveShadow = true; m.frustumCulled = false; this.group.add(m); this.meshes.push(m); if (head) this.headParts.push(m);
       }
     };
     add('head', 'pele', c('skin'), 0.56, true); add('eyeL', 'olho', c('eye'), 0.12, true, false); add('eyeR', 'olho', c('eye'), 0.12, true, false); add('hand', 'pele', c('skin'), 0.55);
@@ -112,6 +116,9 @@ export class Avatar {
     if (look.top === 0) { add('top0', 'malha', c('topC'), 0.92); add('arms', 'pele', c('skin'), 0.56); } else { add('top1', 'camisa', c('topC'), 0.8); add('buttons1', 'liso', '#e9e2d2', 0.3, false, false); add('belt', 'couro', '#24160d', 0.5, false, false); add('buckle', 'liso', '#c5a862', 0.3, false, false); if (jacket) add('top2', 'couro', c('jacketC'), 0.52); }
     add(`pants${look.pants}`, look.pants ? 'sarja' : 'jeans', c('pantsC'), 0.88); add(`shoes${look.shoes}`, 'couro', c('shoesC'), 0.5); add(`sole${look.shoes}`, 'liso', look.shoes ? '#1a1410' : '#e5e0d4', 0.7); add(`laces${look.shoes}`, 'liso', look.shoes ? '#1c1511' : '#eee9dd', 0.8, false, false);
     if (look.watch) { add('watch', 'couro', '#1f1610', 0.5, false, false); add('watchface', 'liso', '#d8c48a', 0.25, false, false); } if (look.glove) add('glove', 'malha', look.glove === 2 ? '#c8962e' : '#15161a', 0.7);
+    // Corpo leve fundido em uma peça: é o que se vê de longe e o que projeta a sombra sempre.
+    const fg = mergeGeometries(lows, false)!; lows.forEach((g) => g.dispose()); this.farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, envMapIntensity: 0.85 }); this.shMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    this.far = new THREE.SkinnedMesh(fg, this.shMat); this.far.bind(this.skel, new THREE.Matrix4()); this.far.castShadow = this.far.receiveShadow = true; this.far.frustumCulled = false; this.group.add(this.far);
     this.group.scale.setScalar(look.height); this.setLod(0); this.setSelf(this.self);
   }
   /** Proporções: corpo cresce ao longo da normal, rosto é deformado por funções suaves. Camadas usam o mesmo deslocamento. */
@@ -132,11 +139,14 @@ export class Avatar {
     }
     g.attributes.position.needsUpdate = true;
   }
-  setLod(n: number) { if (n === this.lodNow) return; this.lodNow = n; for (const m of this.meshes) { const q = m.userData.lod as number; m.visible = q < 0 ? n === 0 || m.geometry.attributes.position.count > 60 : q === n; } }
+  private dropFar() { this.far?.geometry.dispose(); this.farMat?.dispose(); this.shMat?.dispose(); this.far = null; }
+  /** 0: peças detalhadas; 1: corpo fundido; 2: fora da tela, só sombra. */
+  setLod(n: number) { if (n === this.lodNow || !this.far) return; this.lodNow = n; for (const m of this.meshes) m.visible = n === 0; this.far.material = n === 1 ? this.farMat! : this.shMat!; }
   /** Em primeira pessoa a cabeça não é desenhada, mas segue projetando sombra e aparecendo no espelho. */
   setSelf(on: boolean) { this.self = on; for (const m of this.headParts) { const t = m.material as THREE.Material; t.colorWrite = t.depthWrite = !on; } }
-  fade(o: number) { for (const m of this.meshes) { const t = m.material as THREE.MeshStandardMaterial; const tr = o < 0.99; if (t.transparent !== tr) { t.transparent = tr; t.needsUpdate = true; } t.opacity = o; } }
-  dispose() { for (const m of this.meshes) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } this.skel?.dispose(); this.group.removeFromParent(); }
+  private faded = 1;
+  fade(o: number) { if (o === this.faded || !this.farMat) return; this.faded = o; for (const t of [...this.meshes.map((m) => m.material as THREE.MeshStandardMaterial), this.farMat]) { const tr = o < 0.99; if (t.transparent !== tr) { t.transparent = tr; t.needsUpdate = true; } t.opacity = o; } }
+  dispose() { this.dropFar(); for (const m of this.meshes) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } this.skel?.dispose(); this.group.removeFromParent(); }
 
   private i(n: string) { return rig!.idx[n]; }
   private set(n: string, q: Qt) { this.tq[this.i(n)].copy(q); }
