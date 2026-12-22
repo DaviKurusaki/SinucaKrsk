@@ -34,7 +34,7 @@ export const POOL9: TableSpec = {
   id: 'pool9', name: 'Pool 9 pés', length: 2.54, width: 1.27, ballRadius: 0.028575, ballMass: 0.17,
   cornerMouth: 0.119, sideMouth: 0.131, cornerFacing: 38, sideFacing: 74, cornerTip: 0.008, sideTip: 0.006, facingLength: 0.075,
   cornerHole: { offset: 0.029, radius: 0.062 }, sideHole: { offset: 0.07, radius: 0.062 },
-  height: 0.79, railWidth: 0.145, railTop: 0.04,
+  height: 0.79, railWidth: 0.165, railTop: 0.04,
   mu: { slide: 0.2, roll: 0.01, spin: 11 }, cushion: { e: 0.86, drop: 0.028, min: 0.6, mu: 0.16 }, ball: { e: 0.95 },
   headX: -0.635, footX: 0.635,
 };
@@ -43,7 +43,7 @@ export const SNOOKER12: TableSpec = {
   id: 'snooker12', name: 'Snooker 12 pés', length: 3.569, width: 1.778, ballRadius: 0.02625, ballMass: 0.142,
   cornerMouth: 0.09, sideMouth: 0.1, cornerFacing: 44, sideFacing: 80, cornerTip: 0.03, sideTip: 0.03, facingLength: 0.075,
   cornerHole: { offset: 0.017, radius: 0.051 }, sideHole: { offset: 0.056, radius: 0.051 },
-  height: 0.85, railWidth: 0.15, railTop: 0.036,
+  height: 0.85, railWidth: 0.16, railTop: 0.036,
   mu: { slide: 0.2, roll: 0.0085, spin: 11 }, cushion: { e: 0.86, drop: 0.028, min: 0.6, mu: 0.14 }, ball: { e: 0.95 },
   headX: -(3.569 / 2 - 0.737), footX: 3.569 / 2 - 0.324,
 };

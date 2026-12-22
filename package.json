@@ -21,7 +21,7 @@
     "build:web": "npm run build -w apps/web",
     "build:server": "npm run build -w apps/server",
     "start:server": "node apps/server/dist/index.js",
-    "assets": "tsx scripts/gerar-personagem.ts",
+    "assets": "python3 scripts/personagem.py /tmp/krsk-modelo && npx --yes @gltf-transform/cli@4.5.1 meshopt /tmp/krsk-modelo/personagem.glb apps/web/public/modelos/personagem.glb --level medium",
     "zip:web": "node scripts/zip-web.mjs"
   },
   "devDependencies": {
