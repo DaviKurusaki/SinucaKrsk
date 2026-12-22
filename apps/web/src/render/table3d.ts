@@ -68,7 +68,7 @@ export class Table3D {
       b.cyl(dark, r * 0.86, r * 0.86, 0.004, [q.x, H - 0.17, q.z], [0, 0, 0], 20);
       const ring = new THREE.TorusGeometry(r - 0.001, 0.0045, 8, 40); b.add(leather, ring, [q.x, H + rt - 0.004, q.z], [Math.PI / 2, 0, 0]);
       // marcador para a caçapa anunciada
-      const mk = new THREE.Mesh(new THREE.RingGeometry(r + 0.004, r + 0.016, 40), new THREE.MeshBasicMaterial({ color: '#ffbf4d', transparent: true, opacity: 0.9, depthWrite: false })); mk.rotation.x = -Math.PI / 2; mk.position.set(q.x, H + rt + 0.003, q.z); mk.visible = false; this.marks.push(mk); this.group.add(mk);
+      const mk = new THREE.Mesh(new THREE.RingGeometry(r + 0.002, r + 0.02, 48), new THREE.MeshBasicMaterial({ color: '#ffbf4d', transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false })); mk.rotation.x = -Math.PI / 2; mk.position.set(q.x, H + rt + 0.009, q.z); mk.visible = false; this.marks.push(mk); this.group.add(mk);
     }
     // diamantes e parafusos
     const dia = (x: number, z: number) => b.add(pearl, new THREE.CylinderGeometry(0.0055, 0.0055, 0.002, 4), [x, H + rt + 0.0004, z], [0, Math.PI / 4, 0], [1, 1, 1.6]);

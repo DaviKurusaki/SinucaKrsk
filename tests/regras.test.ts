@@ -64,8 +64,10 @@ describe('Bola 9 e 10', () => {
   it('três faltas com aviso', () => {
     const g = game('bola9'); play(g, [hit(5)]); setTeam(g, 0); expect(play(g, [hit(5)]).lines.join()).toContain('duas faltas'); setTeam(g, 0); play(g, [hit(5)]); expect(g.winner).toBe(1);
   });
-  it('10: anunciada vence, não anunciada volta e dá escolha', () => {
-    const g = game('bola10'); play(g, [hit(1), pot(10, 3)], { call: { ball: 10, pocket: 3 } }); expect(g.winner).toBe(0);
+  it('10: vence só como última; antes disso volta; saída fraca é falta', () => {
+    const g = game('bola10'); remove(g, 1, 2, 3, 4, 5, 6, 7, 8, 9); play(g, [hit(10), pot(10, 3)], { call: { ball: 10, pocket: 3 } }); expect(g.winner).toBe(0);
+    const e = game('bola10'), r = play(e, [hit(1), pot(10, 3)], { call: { ball: 10, pocket: 3 } }); expect(e.winner).toBeNull(); expect(r.keeps).toBe(true); expect(isOn(e, 10)).toBe(true);
+    const b = game('bola10', false); expect(play(b, [hit(1), rail(1)]).foul).toBe(true); expect(b.bih).toBe('any');
     const h = game('bola10'); play(h, [hit(1), pot(10, 3)], { call: { ball: 1, pocket: 3 } }); expect(isOn(h, 10)).toBe(true); expect(h.decision?.opts).toEqual(['jogar', 'devolver']);
   });
 });

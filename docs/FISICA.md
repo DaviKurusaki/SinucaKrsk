@@ -1,0 +1,24 @@
+# Modelo físico
+
+Unidades SI, passo fixo de 1/240 s, contato mais próximo resolvido primeiro dentro do passo. Depois da tacada, só há `+ - * / sqrt`, então navegador e servidor chegam ao mesmo resultado. O replay guarda a velocidade inicial da branca, não o ângulo, pelo mesmo motivo.
+
+| Parâmetro | Pool 9 pés | Snooker 12 pés | Origem |
+|---|---|---|---|
+| Área útil | 2,54 × 1,27 m | 3,569 × 1,778 m | medida oficial |
+| Bola | 57,15 mm, 0,17 kg | 52,5 mm, 0,142 kg | medida oficial, massa aproximada |
+| Boca do canto e do meio | 119 e 131 mm | 90 e 100 mm | aproximado |
+| Atrito de deslizamento, rolamento | 0,20 e 0,010 | 0,20 e 0,0085 | aproximado |
+| Restituição bola com bola | 0,95 | 0,95 | aproximado |
+| Restituição da borracha | 0,86 caindo com a velocidade, mínimo 0,60 | igual | aproximado |
+| Velocidade máxima do taco | 6,1 m/s (branca a 9,3 m/s) | igual | escolha de jogo |
+
+**Taco:** impulso fora do centro com taco de 0,54 kg, torque `r × J`, desvio lateral de até cerca de 1,3°. Fora da zona segura (0,50 R com giz cheio, 0,40 R sem giz) a sola escorrega.
+**Pano:** deslizamento até a velocidade no ponto de contato zerar, depois rolamento e repouso, sem inversão.
+**Bolas:** atrito tangencial que cai com a velocidade, responsável pelo desvio de corte e pela transferência de efeito.
+**Bolas encostadas:** quando três ou mais se tocam, como na abertura, a compressão é integrada com contato de Hertz (passo de 2 µs, restituição próxima de 0,95). Resolver par a par concentrava a energia nas pontas do triângulo. Nesse caso não há atrito entre as bolas.
+**Borracha:** contato acima do centro da bola, atrito limitado, efeito lateral altera o rebote.
+**Caçapa:** a bola só cai quando o centro sai da laje. Pode voltar da boca se cruzar o furo rápido. Nada puxa a bola.
+
+**Fora do modelo:** saltos (elevação só gera curva), deformação, umidade, inclinação da mesa, desgaste do pano. A elevação é limitada a 40°.
+
+As trajetórias não foram comparadas com uma mesa real medida.

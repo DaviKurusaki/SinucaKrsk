@@ -358,13 +358,13 @@ def build():
     jc = wr * .0050 + ebow * ring * .0050 + pit * wr2 * .010 + np.exp(-((T.y - 1.0) / .08) ** 2) * np.sin(T.y * 70 + wr * 2.0 + T.x * 5) * .0030
     j = smin(torso(T, .027), smin(arm(T, 1, .022, 1.16), arm(T, -1, .022, 1.16), .001), .04) - jc
     rib = np.sin(np.arctan2(T.z, T.x) * 58) * .0010
-    band = smax(torso(T, .021) - rib, np.abs(T.y - .905) - .030, .006); j = smax(j, .925 - T.y, .008); j = smin(j, band, .008)
+    band = smax(torso(T, .0275) - rib, np.abs(T.y - .905) - .030, .006); j = smax(j, .925 - T.y, .008); j = smin(j, band, .008)
     for sg in (1, -1):
         a0, a1 = (WR - A * .060) * [sg, 1, 1], (WR - A * .008) * [sg, 1, 1]; j = smin(j, cone(T, a0, a1, .0420, .0385) - np.sin(np.arctan2(T.z, (T.x * sg - WR[0]) * S2 + (T.y - WR[1]) * S2) * 34) * .0011, .006)
     j = smax(j, along - .526, .002); opening = .012 + .085 * ss(.98, 1.42, T.y); j = smax(j, np.where(T.z > .0, opening - ax, -1), .006)
     j = smax(j, -torso(T, .0175), .002); j = smax(j, -smax(cone(T, (0, 1.30, -.026), (0, 1.62, -.012), .069, .069), 1.432 - .3 * T.z - T.y, .004), .003)
     rr = np.sqrt(T.x ** 2 + (T.z + .024) ** 2); y0 = 1.500 - .30 * (T.z + .02); cl = smax(np.abs(rr - .076 - (y0 + .02 - T.y) * .30) - .0056, np.abs(T.y - y0) - .032, .005); cl = smax(cl, np.where(T.z > .0, .026 - ax, -1), .006); j = smin(j, cl, .008)
-    pock = np.where(T.z > 0, np.abs((T.y - 1.03) - (ax - .10) * 1.5) * .55 - .0016, 1); j = np.where((ax > .082) & (ax < .125) & (T.z > 0), smax(j, -(np.abs(j) - .003 + 1e3 * (pock > 0)), .001), j)
+    pock = np.abs((T.y - 1.03) - (ax - .10) * 1.5) * .55; j = np.where((ax > .080) & (ax < .127) & (T.z > 0), j + .0032 * np.exp(-(pock / .0032) ** 2), j)
     j = j + seam(along - .035 - .25 * np.abs(T.z), .0025, -.0022) + np.where(T.z < 0, seam(T.y - 1.36, .0025, -.0020), 0)
     part('top2', T, j, 12500)
     # calças

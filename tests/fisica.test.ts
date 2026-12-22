@@ -81,6 +81,23 @@ describe('robustez', () => {
       }
     }
   });
+  it('a abertura espalha o triângulo', () => {
+    let rails = 0, near = 0; const N = 20;
+    for (let s = 0; s < N; s++) { const tl = simulate(POOL9, rack(s), strike(POOL9, { dir: Math.atan2(-0.03, 1.33), power: 0.95, elev: 0.03, ox: 0, oy: 0.05 })); rails += new Set(tl.events.flatMap((e) => (e.k === 'cushion' && e.a ? [e.a] : []))).size / N; near += tl.final.filter((b) => b.on && b.n && Math.hypot(b.x - 0.75, b.z) < 0.2).length / N; }
+    console.log(`Abertura: ${rails.toFixed(1)} bolas chegam às tabelas, ${near.toFixed(1)} ficam no lugar`); expect(rails).toBeGreaterThan(8); expect(near).toBeLessThan(4);
+  });
+  it('bolas quase encostadas, inclusive na tabela: sem sobreposição, sem fuga, sem ganho de energia relevante', () => {
+    const r = rng(3), D = 2 * R; let gain = 0;
+    for (let s = 0; s < 200; s++) {
+      const bs: BallPos[] = [cueAt(-0.6, r() * 0.8 - 0.4)], cx = r() * 1.1, cz = s % 2 ? 0.6 : 0.3 * r();
+      for (let n = 1; n < 9; n++) for (let k = 0; k < 200; k++) { const a = r() * 6.28, b = n === 1 ? { x: cx, z: cz } : bs[1 + Math.floor(r() * (n - 1))], g = n === 1 ? 0 : D + r() * 4e-4, x = b.x + Math.cos(a) * g, z = b.z + Math.sin(a) * g; if (Math.abs(z) < 0.606 && Math.abs(x) < 1.24 && bs.every((q) => Math.hypot(q.x - x, q.z - z) >= D)) { bs.push({ n, x, z, on: true }); break; } }
+      const tl = simulate(POOL9, bs, strike(POOL9, { dir: Math.atan2(cz - bs[0].z, cx + 0.6) + (r() - 0.5) * 0.1, power: 0.2 + r() * 0.8, elev: 0.03, ox: 0, oy: 0 }), { trackEnergy: true });
+      let p = tl.diag.e0; for (const e of tl.diag.energy) { gain = Math.max(gain, e / Math.max(p, 1e-4) - 1); p = e; }
+      expect(tl.events.length).toBeLessThan(300); expect(tl.diag.stuck).toBe(0); expect(tl.events.some((e) => e.k === 'off')).toBe(false);
+      for (const a of tl.final) for (const b of tl.final) if (a.on && b.on && a.n < b.n) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(D - 2e-5);
+    }
+    expect(gain).toBeLessThan(0.002);
+  });
   it.each(['pool9', 'snooker12'] as const)('400 tacadas aleatórias em %s: nada escapa, nada trava', (id) => {
     const spec = TABLES[id], r = rng(77);
     let stuck = 0, off = 0, pots = 0, bounced = 0;

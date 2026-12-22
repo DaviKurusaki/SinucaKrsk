@@ -67,7 +67,7 @@ export function strike(spec: TableSpec, c: CueInput, lim: CueLimits = { vmax: MA
 export function energy(spec: TableSpec, bs: Body[]) {
   const m = spec.ballMass, I = 0.4 * m * spec.ballRadius ** 2;
   let e = 0;
-  for (const b of bs) if (b.st === 'on') e += 0.5 * m * (b.vx * b.vx + b.vz * b.vz) + 0.5 * I * (b.wx * b.wx + b.wy * b.wy + b.wz * b.wz);
+  for (const b of bs) if (b.st === 'on' || b.st === 'fall') e += 0.5 * m * (b.vx * b.vx + b.vz * b.vz) + 0.5 * I * (b.wx * b.wx + b.wy * b.wy + b.wz * b.wz);
   return e;
 }
 
@@ -163,6 +163,44 @@ export function simulate(spec: TableSpec, balls: BallPos[], s: Strike | null, op
     key(a); key(b);
   };
 
+  /**
+   * Contato simultâneo de três ou mais bolas encostadas (abertura, bolas grudadas). Impulsos par a par levariam toda a
+   * energia para as pontas do triângulo; aqui a compressão é integrada com contato de Hertz amortecido e o
+   * deslocamento durante o choque (cerca de 1 ms) é mantido. Devolve falso quando o choque é de apenas duas bolas.
+   */
+  const cluster = (a: Body, b: Body): boolean => {
+    const g = [a, b], reach = 4 * R * R * 1.012;
+    for (let i = 0; i < g.length; i++) for (const c of bs) { if (c.st !== 'on' || g.includes(c)) continue; const dx = c.x - g[i].x, dz = c.z - g[i].z; if (dx * dx + dz * dz < reach) g.push(c); }
+    if (g.length < 3) return false;
+    g.sort((p, q) => p.n - q.n);
+    const n = g.length, X = g.map((p) => p.x), Z = g.map((p) => p.z), VX = g.map((p) => p.vx), VZ = g.map((p) => p.vz), h = 2e-6, k = 5.3e8 / spec.ballMass, damp = opt.eBall === 1 ? 0 : 4e-6; // calibrado para restituição ≈ 0,95
+    // `r`: distância de repouso. Sobreposição residual anterior não pode virar energia.
+    const pairs: { i: number; j: number; v: number; r: number }[] = [];
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const dx = X[i] - X[j], dz = Z[i] - Z[j], d2 = dx * dx + dz * dz; if (d2 < 4 * R * R * 1.05) pairs.push({ i, j, v: 0, r: Math.min(2 * R, Math.sqrt(d2)) }); }
+    const hits: { i: number; j: number; v: number }[] = [];
+    for (let s = 0, on = true; s < 3000 && on; s++) {
+      let any = false;
+      for (const p of pairs) {
+        const dx = X[p.j] - X[p.i], dz = Z[p.j] - Z[p.i], d2 = dx * dx + dz * dz;
+        if (d2 >= p.r * p.r) continue;
+        any = true;
+        const d = Math.sqrt(d2), nx = dx / d, nz = dz / d, o = p.r - d, vn = (VX[p.i] - VX[p.j]) * nx + (VZ[p.i] - VZ[p.j]) * nz;
+        if (!p.v) { p.v = Math.max(vn, 1e-6); hits.push(p); }
+        const f = Math.max(0, k * o * Math.sqrt(o) * (1 + damp * vn / (o + 1e-7))) * h;
+        VX[p.i] -= f * nx; VZ[p.i] -= f * nz; VX[p.j] += f * nx; VZ[p.j] += f * nz;
+      }
+      on = any || !hits.length; // sai assim que ninguém mais está comprimido
+      if (!hits.length && s > 60) return false;
+      for (let i = 0; i < n; i++) { X[i] += VX[i] * h; Z[i] += VZ[i] * h; }
+    }
+    if (!hits.length) return false;
+    g.forEach((p, i) => { if (p.vx !== VX[i] || p.vz !== VZ[i]) { wake(p); p.vx = VX[i]; p.vz = VZ[i]; p.x = X[i]; p.z = Z[i]; } });
+    if (hits.some((p) => g[p.i].n === 0 && mods.brake?.includes(g[p.j].n))) cueHit = true;
+    for (const p of hits) if (p.v > 0.004 || g[p.i].n === 0) emit({ t, k: 'ball', a: g[p.i].n, b: g[p.j].n, x: (g[p.i].x + g[p.j].x) / 2, z: (g[p.i].z + g[p.j].z) / 2, v: p.v });
+    for (const p of g) if (p.moving) key(p);
+    return true;
+  };
+
   /** Borracha: contato acima do equador da bola, rebote alterado por efeito e rolamento. (nx,nz) aponta para o campo. */
   const hitCushion = (b: Body, nx: number, nz: number, jaw: boolean) => {
     const vn = -(b.vx * nx + b.vz * nz);
@@ -235,7 +273,7 @@ export function simulate(spec: TableSpec, balls: BallPos[], s: Strike | null, op
       }
       for (let i = 0; i < N; i++) { const b = bs[i]; if (b.st === 'on' && b.moving) { b.x += b.vx * best; b.z += b.vz * best; } }
       t += best; left -= best;
-      if (kind === 1) hitBalls(A!, B!); else if (kind === 2) hitCushion(A!, bnx, bnz, jaw); else break;
+      if (kind === 1) { if (opt.frictionless || !cluster(A!, B!)) hitBalls(A!, B!); } else if (kind === 2) hitCushion(A!, bnx, bnz, jaw); else break;
     }
     if (it > diag.maxIter) diag.maxIter = it;
   };

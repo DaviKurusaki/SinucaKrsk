@@ -2,7 +2,8 @@
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
-const root = new URL('../apps/web/dist/', import.meta.url).pathname, port = Number(process.argv[2] ?? process.env.PORT ?? 4173);
+import { fileURLToPath } from 'node:url';
+const root = fileURLToPath(new URL('../apps/web/dist/', import.meta.url)), port = Number(process.argv[2] ?? process.env.PORT ?? 4173);
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.woff': 'font/woff' };
 createServer(async (q, r) => {
   const p = normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');

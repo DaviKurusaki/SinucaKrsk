@@ -1,0 +1,52 @@
+# Progresso
+
+Atualizado em 22/12/2026.
+
+## Funciona
+
+- **Física:** núcleo único para servidor, treino, bot, prévia e replay. Efeito, bicos, caçapas com queda real, abertura com contato simultâneo
+- **Modalidades:** as dez do README, cada uma com montagem, jogada válida, falta, fim e reinício testados
+- **Corpo e mira:** andar, agachar, sentar, espelho, mira em primeira pessoa, mão de apoio no pano ou na madeira, descanso mecânico, canhoto, giz, gestos
+- **Personagem:** modelo próprio com esqueleto e dedos, editor com aleatório, desfazer e três conjuntos salvos
+- **Três salões**, placar de parede real, letreiro que reage à série, som espacial e música gerados por código
+- **Online:** salas por convite, código ou lista, senha, equipes, espectadores, chat, silenciar, expulsar, reconexão por 60 s, abandono, bot substituto
+- **Arcade, tacada da noite, "Eu faria melhor", replay em arquivo, desafios, laboratório por código, Desafio da Meia-Noite**
+- **Publicação:** Netlify, Vercel, Render, ZIP, CI e migração Supabase escritos. Nada foi publicado
+
+## Verificado
+
+| Prova | Onde | Resultado |
+|---|---|---|
+| Física, regras, bot, protocolo, servidor real | `npm test` | 78 testes passam |
+| Navegador contra o build final | `npm run test:e2e` | 9 testes passam |
+| Colisão frontal ideal | `tests/fisica.test.ts` | variação de energia abaixo de 1e-12 |
+| Puxada, parada, seguida | idem | branca para em −1,03 m, −0,09 m e +0,63 m (contato em −0,06 m) |
+| 800 tacadas ao acaso e 200 com bolas encostadas | idem | nenhuma bola escapa, nenhuma trava, sem ganho de energia |
+| 150 ms de atraso, queda após o envio | `tests/servidor.test.ts` | retoma sem repetir tacada nem energia |
+
+Ambiente dos testes: Chromium 153 sem janela, renderização por software (SwiftShader), 2 núcleos, sem placa de vídeo.
+
+## Medidas
+
+- Transferência até o menu: 2,8 MB sem compressão, meta era 15 MB. ZIP com 1,7 MB
+- Cena: cerca de 225 chamadas de desenho e 425 mil triângulos no perfil médio, 371 mil no econômico
+- Física: abertura forte simulada em 50 a 110 ms nesta máquina
+- Rede: abertura com três pessoas na sala gera cerca de 340 KB no total
+- **FPS na RX 570: não medido.** Por software o quadro leva segundos, o que não diz nada sobre a sua placa. Abra F3 no seu PC e anote p50 e p95
+
+## Limitações conhecidas
+
+- Trajetórias não comparadas com mesa real. Parâmetros em `docs/FISICA.md`
+- Saltos desativados. Snooker sem bola livre e sem regra de "miss"
+- Regras conferidas com a edição WPA de 15/09/2025 por resumo do documento, não artigo por artigo. As de snooker não foram conferidas na fonte
+- Captura do mouse testada só pelo modo de arraste, porque o navegador sem janela distorce o movimento capturado
+- Firefox e Safari não testados
+- Texturas são geradas no carregamento, sem formato comprimido de GPU
+- Supabase: gravação de resultados pronta e testada com servidor simulado. Progresso por usuário tem tabela e políticas, mas o jogo ainda salva só no navegador
+- Salas vivem na memória: reiniciar o servidor encerra as partidas
+
+## Próxima tarefa
+
+1. Jogar no Ryzen 5 1600 com RX 570, anotar F3 nos três perfis e ajustar o padrão se o médio ficar abaixo de 60 FPS
+2. Calibrar a força do gesto (`power` em `apps/web/src/game/player.ts`) com o seu mouse
+3. Publicar seguindo o README e testar com um amigo em outra rede

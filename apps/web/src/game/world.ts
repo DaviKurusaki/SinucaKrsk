@@ -69,7 +69,7 @@ export class World {
     const I = a.inp, w = a.want, f = 1 - Math.exp(-11 * dt);
     if (a.path.length) { const t = a.path[0], d = t.clone().sub(I.pos).setY(0), l = d.length(), sp = 1.65; I.speed = sp; I.state = 'livre'; I.aim = null; I.yaw = lerpA(I.yaw, Math.atan2(d.x, d.z), 1 - Math.exp(-9 * dt)); if (l < sp * dt + 0.02) { I.pos.copy(t); a.path.shift(); } else I.pos.addScaledVector(d, (sp * dt) / l); }
     else if (w) {
-      const target = V(w.x, w.y, w.z), d = I.pos.distanceTo(target); if (d > 2.5) I.pos.copy(target); else I.pos.lerp(target, f); I.speed += (w.sp - I.speed) * f; I.yaw = lerpA(I.yaw, w.yaw, f); I.pitch += (w.pitch - I.pitch) * f; I.crouch += (w.crouch - I.crouch) * f; I.state = w.s; I.gesture = w.g;
+      const target = V(w.x, w.y, w.z), d = I.pos.distanceTo(target); if (d > 2.5) I.pos.copy(target); else I.pos.lerp(target, f); I.speed += (w.sp - I.speed) * f; I.yaw = lerpA(I.yaw, w.yaw, f); I.pitch += (w.pitch - I.pitch) * f; I.crouch += (w.crouch - I.crouch) * f; I.state = w.s; I.gesture = w.g; a.av.lefty = !!w.l;
       if (w.aim) { const n = this.aimOf(w.aim); if (I.aim) { const o = I.aim; o.cue.copy(n.cue); o.dir = lerpA(o.dir, n.dir, f); o.elev += (n.elev - o.elev) * f; if (!a.strike) o.pull += (n.pull - o.pull) * (1 - Math.exp(-20 * dt)); o.ox += (n.ox - o.ox) * f; o.oy += (n.oy - o.oy) * f; } else I.aim = n; } else if (!a.strike) I.aim = null;
       if (I.aim) this.standAt(a);
     } else { I.speed *= 1 - f; }
@@ -104,7 +104,7 @@ export class World {
   /** Diagnóstico em desenvolvimento: contatos, normais e vetores de giro da reprodução atual. */
   showDebug(p: Playback) { this.dbg.visible = this.debug && p.active; if (!this.dbg.visible) return; const pos: number[] = [], col: number[] = [], y = this.H + this.spec.ballRadius; for (const [n] of p.tracks) { const s = p.sample(n)!; pos.push(s.x, y, s.z, s.x + s.wx * 0.003, y + s.wy * 0.003, s.z + s.wz * 0.003); col.push(1, 0.3, 0.8, 1, 0.3, 0.8); } for (const e of p.events) if ('x' in e && Math.abs(e.t - p.t) < 0.4) { pos.push(e.x, y, e.z, e.x, y + 0.02 + e.v * 0.03, e.z); col.push(0.2, 1, 1, 0.2, 1, 1); } const g = this.dbg.geometry; g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); }
   update(t: number, dt: number) {
-    this.room.update(t, dt, this.streak); this.clockMin += dt / 12; this.room.setClock(this.clockMin); this.balls.update(); const m = this.mirror?.userData.r as THREE.Object3D | undefined; if (m) { const c = this.eng.cam, d = c.position.distanceTo(this.room.mirror.pos), n = V(Math.sin(this.room.mirror.yaw), 0, Math.cos(this.room.mirror.yaw)); m.visible = d < 4.6 && c.getWorldDirection(V()).dot(n) < 0.1; }
+    this.room.update(t, dt, this.streak); this.clockMin += dt / 12; this.room.setClock(this.clockMin); this.balls.update(); this.balls.sync(); const m = this.mirror?.userData.r as THREE.Object3D | undefined; if (m) { const c = this.eng.cam, d = c.position.distanceTo(this.room.mirror.pos), n = V(Math.sin(this.room.mirror.yaw), 0, Math.cos(this.room.mirror.yaw)); m.visible = d < 4.6 && c.getWorldDirection(V()).dot(n) < 0.1; }
   }
   render() { this.eng.r.render(this.eng.scene, this.eng.cam); }
 }

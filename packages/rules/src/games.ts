@@ -57,7 +57,7 @@ const groupLeft = (g: GameState, gr: Group) => on(g).filter((n) => (gr === 'pare
 const eight: Module = {
   title: 'Bola 8', seats: 2, table: 'pool9',
   summary: 'Encaçape todas as bolas do seu grupo (lisas 1 a 7 ou listradas 9 a 15) e depois a 8 na caçapa anunciada. Os grupos são definidos na primeira bola anunciada que cair depois da saída. Falta dá branca na mão ao rival. Encaçapar a 8 antes da hora, na caçapa errada ou com falta perde a partida.',
-  source: 'Baseado nas regras WPA de Bola 8. Simplificação: após suicídio na saída, a branca fica atrás da linha, sem restrição de direção.',
+  source: 'Baseado nas regras WPA de Bola 8, edição de 15/09/2025. Simplificação: após suicídio na saída, a branca fica atrás da linha, sem restrição de direção.',
   rack(seed) {
     const rest = shuffle([2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15], seed), [a, b] = seed % 2 ? [2, 10] : [10, 2];
     const r = rest.filter((n) => n !== a && n !== b);
@@ -112,9 +112,9 @@ function rotation(money: 9 | 10): Module {
   return {
     title: `Bola ${money}`, seats: 2, table: 'pool9',
     summary: ten
-      ? 'Toque sempre primeiro na menor bola. Anuncie bola e caçapa. Vence quem encaçapar a 10 anunciada em tacada legal. Bola não anunciada que cai dá ao rival a escolha de jogar ou devolver. Três faltas seguidas perdem.'
+      ? 'Toque sempre primeiro na menor bola. Anuncie bola e caçapa. Vence quem encaçapar a 10 anunciada quando ela for a última bola. Se cair antes, ela volta para a marca. Bola não anunciada que cai dá ao rival a escolha de jogar ou devolver. Três faltas seguidas perdem.'
       : 'Toque sempre primeiro na menor bola. Vence quem encaçapar a 9 em tacada legal, inclusive por combinação. Depois da saída válida há direito a um push-out. Três faltas seguidas perdem.',
-    source: `Baseado nas regras WPA de Bola ${money}. Simplificação: a branca na mão após falta na saída vale na mesa toda.`,
+    source: `Baseado nas regras WPA de Bola ${money}, edição de 15/09/2025.${ten ? '' : ' Simplificação: a saída não exige três bolas além da linha de cabeceira.'}`,
     rack(seed) {
       if (ten) { const r = shuffle([2, 3, 4, 5, 6, 7, 8, 9], seed); return [cue(), ...triangle([[1], [r[0], r[1]], [r[2], 10, r[3]], [r[4], r[5], r[6], r[7]]], seed)]; }
       const r = shuffle([2, 3, 4, 5, 6, 7, 8], seed);
@@ -126,6 +126,7 @@ function rotation(money: 9 | 10): Module {
       const me = teamOf(g.turn), opp = other(me), low = Math.min(...on(g)), ns = f.potted.map((p) => p.n), push = !!i.push && g.canPush, wasBreak = g.isBreak;
       const lines = push ? commonFouls(g, { ...f, first: f.first ?? -1 }, false) : commonFouls(g, f, !wasBreak);
       if (!push && f.first !== null && f.first !== low) lines.push(`Você tocou primeiro na ${f.first}. A menor em jogo era a ${low}.`);
+      if (ten && wasBreak && !f.potted.length && f.railBalls < 4 && !lines.length) lines.push('Saída fraca: menos de quatro bolas nas tabelas.');
       const foul = lines.length > 0, money_ = ns.includes(money) || f.off.includes(money);
       applyPots(g, f);
       g.canPush = false; g.isBreak = false;
@@ -152,8 +153,8 @@ function rotation(money: 9 | 10): Module {
         return { foul, lines: [ns.length ? `Caiu ${list(ns)}.` : 'Nada caiu. A vez passa.'], potted: ns, keeps: ns.length > 0 };
       }
       const c = i.call, ok = typeof c === 'object' && c !== null && f.potted.some((p) => p.n === c.ball && p.hole === c.pocket);
-      if (ok && c.ball === 10) { win(g, me, 'A 10 anunciada caiu.'); return { foul, lines: ['A 10 anunciada caiu. Fim de jogo!'], potted: ns, keeps: true }; }
-      if (money_) { spot(g, 10); lines.push('A 10 não foi anunciada e volta para a marca.'); }
+      if (ok && c.ball === 10 && !on(g).length) { win(g, me, 'A 10 anunciada caiu.'); return { foul, lines: ['A 10 anunciada caiu. Fim de jogo!'], potted: ns, keeps: true }; }
+      if (money_) { spot(g, 10); lines.push('A 10 ainda não era a última bola e volta para a marca.'); }
       if (ok) { setTeam(g, me); return { foul, lines: [`Caiu ${list(ns)}, como anunciado.`, ...lines], potted: ns, keeps: true }; }
       if (c === 'defesa' && !ns.length) { setTeam(g, opp); return { foul, lines: ['Defesa anunciada. A vez passa.'], potted: ns, keeps: false }; }
       if (ns.length) { ask(g, opp, ['jogar', 'devolver'], 'Caiu bola não anunciada.'); return { foul, lines: [`Caiu ${list(ns)} sem anúncio correto. O rival escolhe quem joga.`, ...lines], potted: ns, keeps: false }; }

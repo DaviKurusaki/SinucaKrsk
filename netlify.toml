@@ -1,0 +1,8 @@
+[build]
+  command = "npm run build:web"
+  publish = "apps/web/dist"
+[build.environment]
+  NODE_VERSION = "22"
+  NPM_FLAGS = "--include=dev"
+# Redirecionamentos e cabeçalhos ficam em apps/web/public/_redirects e _headers,
+# para valer também no envio manual do ZIP.

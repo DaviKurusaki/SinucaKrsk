@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: sinucakrsk-servidor
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build:server
+    startCommand: npm run start:server
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: ALLOWED_ORIGINS
+        sync: false # ex.: https://meu-jogo.netlify.app
