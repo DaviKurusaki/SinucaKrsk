@@ -346,7 +346,7 @@ def build():
     def shirt_collar(r, h, sp, th):
         rr = np.sqrt(T.x ** 2 + ((T.z + .022)) ** 2); y0 = 1.480 - .26 * (T.z + .02)
         stand = smax(np.abs(rr - r) - th, np.abs(T.y - y0) - h, .003)
-        fold = smax(np.abs(rr - (r + .010 + (y0 + h - T.y) * .38)) - th, np.abs(T.y - (y0 + .002)) - h - .004 - .010 * ss(.02, .07, T.z), .003)
+        fold = smax(np.abs(rr - (r + .010 + (y0 + h - T.y) * (.20 + .18 * ss(-.02, .03, T.z)))) - th, np.abs(T.y - (y0 + .002)) - h - .004 - .010 * ss(.02, .07, T.z), .003)
         gap = .004 + np.clip(y0 + h - T.y, 0, .06) * sp; return smax(smin(stand, fold, .003), gap - ax - (T.z < .02) * 1.0, .003)
     s = smin(s, shirt_collar(.0625, .024, .55, .0036), .003); s = s + seam(along - .468, .002, -.0014)
     part('top1', T, s, 10500)

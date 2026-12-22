@@ -88,7 +88,9 @@ export function buildRoom(id: number, shadowSize: number, tableTop: number, snoo
   const lampLen = snooker ? 1.25 : 0.95, lampY = tableTop + 0.93;
   const lampOf = (half: [number, number], color: string, y: number, tubes: number): Lamp => ({ pos: new THREE.Vector3(0, y, 0), half: new THREE.Vector2(...half), color: new THREE.Color(color), tubes });
 
-  if (id === 0) return ultimaFicha(); if (id === 1) return cobertura(); return clube();
+  const made = id === 0 ? ultimaFicha() : id === 1 ? cobertura() : clube();
+  if (snooker) { made.key.angle = 1.26; made.key.penumbra = 0.55; made.key.intensity *= 1.45; made.key.decay = 1.35; }
+  return made;
 
   // ------------------------------------------------------------------ Última Ficha
   function ultimaFicha(): Room {
@@ -135,7 +137,7 @@ export function buildRoom(id: number, shadowSize: number, tableTop: number, snoo
     g.add(b.build());
     const bd = board(1.75, 1.09, 'giz'); bd.m.position.set(1.4, 2.0, Z - 0.03); bd.m.rotation.y = Math.PI; g.add(bd.m); frameEdge(g, woodM, 1.75, 1.09, bd.m);
     const ck = wallClock('#e9dfc4', '#2a1a10'); ck.g.position.set(3.35, 2.25, Z - 0.04); ck.g.rotation.y = Math.PI; g.add(ck.g);
-    const key = keyLight('#ffd9a0', 23, lampY - 0.03, 1.12, shadowSize), l1 = new THREE.PointLight('#ff9d4a', 7, 7, 1.8), l2 = new THREE.PointLight('#5f95ff', 9, 6.5, 1.7), l3 = new THREE.PointLight('#ffca86', 6, 6, 1.8); l1.position.set(-1.6, 2.5, -3.2); l2.position.set(-4.6, 1.95, 0.6); l3.position.set(3.6, 2.6, 0.4);
+    const key = keyLight('#ffd9a0', 18, lampY - 0.03, 1.12, shadowSize), l1 = new THREE.PointLight('#ff9d4a', 7, 7, 1.8), l2 = new THREE.PointLight('#5f95ff', 9, 6.5, 1.7), l3 = new THREE.PointLight('#ffca86', 6, 6, 1.8); l1.position.set(-1.6, 2.5, -3.2); l2.position.set(-4.6, 1.95, 0.6); l3.position.set(3.6, 2.6, 0.4);
     const amb = new THREE.HemisphereLight('#a3b2cc', '#6a4a30', 0.8); g.add(halo('#ffcf8a', 1.1, [-1.6, 2.6, -3.9], 0.25), halo('#5f8dff', 2.6, [-X + 0.3, 1.95, 0.6], 0.2));
     return { ...common, table: { cloth: '#1d6b3c', woodDark: '#2a1008', woodLight: '#7d3c1a', metal: '#b08a3a', metalRough: 0.35, legs: 'torneado' }, lamp: lampOf([lampLen, 0.12], '#ffe2b0', lampY, 2), lights: [key, l1, l2, l3, amb], key, board: bd.t, drawBoard: bd.draw, floor: () => 0, clock: ck.g.position, setClock: ck.set, mirror: { pos: new THREE.Vector3(-1.35, 1.12, Z - 0.03), yaw: Math.PI, w: 0.95, h: 1.95 }, rain: wm.position, exposure: 1.05, update: (t, dt) => { win.uniforms.t.value = t; fan.rotation.y += dt * 4.2; } };
   }
@@ -169,7 +171,7 @@ export function buildRoom(id: number, shadowSize: number, tableTop: number, snoo
     g.add(b.build());
     const bd = board(1.6, 1.0, 'placa'); bd.m.position.set(0.1, 2.05, Z - 0.03); bd.m.rotation.y = Math.PI; g.add(bd.m); frameEdge(g, brass, 1.6, 1.0, bd.m);
     const ck = wallClock('#1b1e22', '#d9b25a'); ck.g.position.set(-X + 0.05, 2.35, -0.25); ck.g.rotation.y = Math.PI / 2; g.add(ck.g);
-    const key = keyLight('#fff0d8', 22, lampY, 1.12, shadowSize), l1 = new THREE.DirectionalLight('#ff9a6a', 0.55), l2 = new THREE.PointLight('#ffd7a0', 13, 7, 1.6), l3 = new THREE.PointLight('#6f8fd8', 8, 8, 1.6); l1.position.set(6, 3, -7); l2.position.set(-4.4, 2.3, 1.2); l3.position.set(3, 2.4, -3);
+    const key = keyLight('#fff0d8', 16, lampY, 1.12, shadowSize), l1 = new THREE.DirectionalLight('#ff9a6a', 0.55), l2 = new THREE.PointLight('#ffd7a0', 13, 7, 1.6), l3 = new THREE.PointLight('#6f8fd8', 8, 8, 1.6); l1.position.set(6, 3, -7); l2.position.set(-4.4, 2.3, 1.2); l3.position.set(3, 2.4, -3);
     const amb = new THREE.HemisphereLight('#b3bcd8', '#5a4c40', 1.25);
     return { ...common, table: { cloth: '#1f4f8f', woodDark: '#15110e', woodLight: '#3d3026', metal: '#c29a52', metalRough: 0.36, legs: 'laje' }, lamp: lampOf([lampLen, 0.05], '#fff1da', lampY, 1), lights: [key, l1, l2, l3, amb], key, board: bd.t, drawBoard: bd.draw, floor: () => 0, clock: ck.g.position, setClock: ck.set, mirror: { pos: new THREE.Vector3(-1.75, 1.12, Z - 0.03), yaw: Math.PI, w: 0.95, h: 1.95 }, exposure: 1.0, update: (t) => { sky.uniforms.t.value = t; } };
   }

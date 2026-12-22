@@ -34,6 +34,6 @@ export function boxUV(g: THREE.BufferGeometry, k = 1) {
 }
 export const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
 export function disposeTree(o: THREE.Object3D) {
-  o.traverse((q) => { const m = q as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); for (const t of Array.isArray(m.material) ? m.material : [m.material]) { for (const v of Object.values(t)) if (v instanceof THREE.Texture) v.dispose(); t.dispose(); } });
+  o.traverse((q) => { const m = q as THREE.Mesh; if (!m.isMesh && !(q as THREE.Sprite).isSprite) return; if (m.isMesh) m.geometry.dispose(); for (const t of Array.isArray(m.material) ? m.material : [m.material]) { for (const v of Object.values(t)) if (v instanceof THREE.Texture) v.dispose(); t.dispose(); } });
   o.removeFromParent();
 }

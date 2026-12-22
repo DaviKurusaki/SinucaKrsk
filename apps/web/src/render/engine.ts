@@ -19,19 +19,20 @@ export class Engine {
     host.prepend(this.r.domElement); this.cam.rotation.order = 'YXZ'; this.resize(); addEventListener('resize', () => this.resize());
   }
   resize() { this.r.setPixelRatio(Math.min(this.scale, this.scale * Math.max(1, devicePixelRatio))); this.r.setSize(innerWidth, innerHeight); this.cam.aspect = innerWidth / Math.max(1, innerHeight); this.cam.updateProjectionMatrix(); }
+  private envs: THREE.WebGLRenderTarget[] = [];
   /** Captura a luz do salão montado e usa como iluminação indireta e reflexo. */
   bake(at: THREE.Vector3, hide: THREE.Object3D[]): THREE.Texture {
     const vis = hide.map((o) => o.visible); hide.forEach((o) => { o.visible = false; });
     const old = this.scene.environment; this.scene.environment = null;
     const rt = new THREE.WebGLCubeRenderTarget(this.q.detail ? 256 : 128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(0.05, 60, rt);
     cc.position.copy(at); this.scene.add(cc); cc.update(this.r, this.scene); this.scene.remove(cc);
-    const p = new THREE.PMREMGenerator(this.r), t = p.fromCubemap(rt.texture).texture; rt.dispose(); p.dispose(); this.scene.environment = old;
+    const p = new THREE.PMREMGenerator(this.r), o = p.fromCubemap(rt.texture), t = o.texture; this.envs.push(o); rt.dispose(); p.dispose(); this.scene.environment = old;
     hide.forEach((o, i) => { o.visible = vis[i]; });
     return t;
   }
   /** Uma captura para o salão (longe do pano) e outra, no centro da mesa, só para as bolas. */
   light(tableTop: number, table: THREE.Object3D, balls: THREE.Group, hide: THREE.Object3D[]) {
-    this.scene.environment?.dispose(); this.scene.environment = null;
+    this.scene.environment = null; this.envs.splice(0).forEach((e) => e.dispose());
     const a = this.bake(new THREE.Vector3(0.6, 1.55, 1.9), [table, balls, ...hide]);
     this.scene.environment = a; this.scene.environmentIntensity = 0.8;
     const b = this.bake(new THREE.Vector3(0, tableTop + 0.2, 0), [balls, ...hide]);

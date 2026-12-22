@@ -33,7 +33,7 @@ export class Balls3D {
   constructor(spec: TableSpec, lamp: Lamp, clothColor: string, tray: THREE.Vector3, detail = 1) {
     this.spec = spec; this.tray = tray;
     const R = spec.ballRadius, g = new THREE.SphereGeometry(R, detail ? 40 : 20, detail ? 28 : 14), sn = spec.id === 'snooker12', cl = new THREE.Color(clothColor);
-    for (let n = 0; n <= (sn ? 12 : 15); n++) { const m = new THREE.Mesh(g, ballMaterial(tex(ballTex(n, sn), null), lamp, cl, spec.height)); m.castShadow = m.receiveShadow = true; m.visible = false; m.quaternion.set(Math.sin(n), Math.cos(n * 2.1), Math.sin(n * 3.3), Math.cos(n)).normalize(); this.mesh.set(n, m); this.group.add(m); }
+    for (let n = 0; n <= (sn ? 12 : 15); n++) { const m = new THREE.Mesh(g, ballMaterial(tex(ballTex(n, sn), null), lamp, cl, spec.height)); m.castShadow = true; m.visible = false; m.quaternion.set(Math.sin(n), Math.cos(n * 2.1), Math.sin(n * 3.3), Math.cos(n)).normalize(); this.mesh.set(n, m); this.group.add(m); }
     const bt = canvas(64, 64, (c) => { const q = c.createRadialGradient(32, 32, 2, 32, 32, 31); q.addColorStop(0, 'rgba(0,0,0,.85)'); q.addColorStop(0.35, 'rgba(0,0,0,.5)'); q.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = q; c.fillRect(0, 0, 64, 64); });
     this.blobs = new THREE.InstancedMesh(new THREE.PlaneGeometry(R * 2.9, R * 2.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex(bt, null), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), 16);
     this.blobs.frustumCulled = false; this.group.add(this.blobs);

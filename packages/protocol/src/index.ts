@@ -18,7 +18,7 @@ export const one = <T extends string | number>(...o: readonly T[]): V<T> => (x) 
 export const opt = <T>(v: V<T>): V<T | undefined> => (x) => (x === undefined || x === null ? undefined : v(x));
 export const arr = <T>(v: V<T>, max: number, min = 0): V<T[]> => (x) => (Array.isArray(x) && x.length <= max && x.length >= min ? x.map(v) : bad('lista inválida'));
 type Shape = Record<string, V<unknown>>;
-type Out<S extends Shape> = { [K in keyof S]: ReturnType<S[K]> };
+type Out<S extends Shape> = { [K in keyof S as undefined extends ReturnType<S[K]> ? never : K]: ReturnType<S[K]> } & { [K in keyof S as undefined extends ReturnType<S[K]> ? K : never]?: ReturnType<S[K]> };
 export const obj = <S extends Shape>(s: S): V<Out<S>> => (x) => {
   if (typeof x !== 'object' || x === null || Array.isArray(x)) return bad('objeto inválido');
   const o: Record<string, unknown> = {};
@@ -41,7 +41,7 @@ export const PALETTES: Record<(typeof LOOK_COLORS)[number], string[]> = {
   pantsC: ['#1f2736', '#17181b', '#4b4136', '#6f6552', '#3a4a5e', '#5a2f28'],
   shoesC: ['#1a1613', '#5a3620', '#d9d4c7', '#7c2222', '#2b3f5c'],
 };
-export type Look = { name: string; height: number; build: number; arms: number } & { [K in keyof typeof LOOK_OPTS]: number } & { [K in (typeof LOOK_COLORS)[number]]: number };
+export type Look = { name: string; height: number; build: number; arms: number } & { -readonly [K in keyof typeof LOOK_OPTS]: number } & { [K in (typeof LOOK_COLORS)[number]]: number };
 export const DEFAULT_LOOK: Look = { name: 'Jogador', height: 1, build: 0.4, arms: 1, sex: 0, head: 0, hair: 1, beard: 0, brow: 1, glasses: 0, top: 2, pants: 0, shoes: 0, watch: 1, glove: 0, cueBody: 0, cueWrap: 0, skin: 2, eye: 0, hairC: 1, topC: 0, jacketC: 0, pantsC: 0, shoesC: 1 };
 const lookShape: Shape = { name: str(18, 1), height: num(0.88, 1.12), build: num(0, 1), arms: num(0.95, 1.05) };
 for (const k in LOOK_OPTS) lookShape[k] = int(0, LOOK_OPTS[k as keyof typeof LOOK_OPTS] - 1);
