@@ -1,0 +1,120 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
+import { DEFAULT_LOOK, decodeScenario, encodeClient, encodeScenario, parseClient, parseReplay, type RoomSettings, type ServerMsg } from '@krsk/protocol';
+import { createGame } from '@krsk/rules';
+import { startServer } from '../apps/server/src/server.ts';
+import { supabaseStore } from '../apps/server/src/store.ts';
+
+let srv: Awaited<ReturnType<typeof startServer>>;
+beforeAll(async () => { srv = await startServer({ port: 0, host: '127.0.0.1', graceMs: 1500, rackDelay: 200, quiet: true, perIp: 100 }); });
+afterAll(() => srv.close());
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const S = (o: Partial<RoomSettings> = {}): RoomSettings => ({ mode: 'bola8', bestOf: 1, callAll: false, shotClock: 0, assist: false, isPublic: true, password: '', room: 0, maxSpec: 4, ...o });
+type Msg<K> = Extract<ServerMsg, { t: K }>;
+
+class Bot {
+  log: ServerMsg[] = []; ws!: WebSocket; token = ''; name: string; delay: number;
+  constructor(name: string, delay = 0) { this.name = name; this.delay = delay; }
+  async open(token?: string) {
+    this.ws = new WebSocket(`ws://127.0.0.1:${srv.port}/ws`, { origin: 'http://localhost:5173' });
+    this.ws.on('message', (d) => { const m = JSON.parse(d.toString()) as ServerMsg; if (this.delay) setTimeout(() => this.log.push(m), this.delay * (0.7 + Math.random() * 0.6)); else this.log.push(m); });
+    await new Promise((r) => this.ws.once('open', r));
+    this.send('hello', { v: 1, look: { ...DEFAULT_LOOK, name: this.name }, token });
+    this.token = (await this.until('welcome')).token; return this;
+  }
+  send(t: Parameters<typeof encodeClient>[0], d: object = {}) { const s = encodeClient(t, d); if (this.delay) setTimeout(() => this.ws.send(s), this.delay); else this.ws.send(s); }
+  last<K extends ServerMsg['t']>(t: K) { return this.log.filter((m) => m.t === t).at(-1) as Msg<K> | undefined; }
+  async until<K extends ServerMsg['t']>(t: K, f: (m: Msg<K>) => boolean = () => true, ms = 25000): Promise<Msg<K>> { const end = Date.now() + ms; for (;;) { const m = [...this.log].reverse().find((q) => q.t === t && f(q as Msg<K>)); if (m) return m as Msg<K>; if (Date.now() > end) throw new Error(`${this.name}: sem ${t}`); await wait(5); } }
+  get m() { return this.last('match')!.m; }
+  shot(o: object = {}) { return { id: crypto.randomUUID(), rev: this.m.rev, turn: this.m.g.turn, dir: 0, force: 0.5, elev: 0, ox: 0, oy: 0, call: null, ...o }; }
+}
+const room = async (n: number, s = S(), delay = 0) => {
+  const bs = await Promise.all(Array.from({ length: n }, (_, i) => new Bot('J' + i, delay).open()));
+  bs[0].send('create', { settings: s });
+  const code = (await bs[0].until('room')).room.code;
+  for (let i = 1; i < n; i++) { bs[i].send('join', { code, password: s.password }); await bs[i].until('room'); }
+  return { bs, code };
+};
+const start = async (bs: Bot[]) => { bs.forEach((b) => b.send('ready', { on: true })); await Promise.all(bs.map((b) => b.until('match'))); return bs[0].m.g.turn; };
+
+describe('protocolo', () => {
+  it('rejeita valores não finitos, campos trocados e tamanho', () => {
+    const ok = { id: 'abcdefgh1', rev: 1, turn: 0, dir: 0, force: 0.5, elev: 0, ox: 0, oy: 0, call: null };
+    expect(parseClient(encodeClient('shot', ok))).toMatchObject({ t: 'shot', force: 0.5 });
+    for (const d of [{ dir: null }, { force: 2 }, { ox: '1' }, { elev: -1 }, { rev: 1.5 }, { call: { ball: 99, pocket: 0 } }]) expect(parseClient(encodeClient('shot', { ...ok, ...d }))).toBeNull();
+    expect(parseClient('{"t":"shot","d":{"dir":1e999}}')).toBeNull(); expect(parseClient('{"t":"__proto__"}')).toBeNull(); expect(parseClient('x'.repeat(9000))).toBeNull();
+    expect(parseClient(encodeClient('pose', { p: { s: 'livre', x: 0, y: 0, z: 0, yaw: 0, pitch: 0, crouch: 0, sp: 0, final: [1] } }))).not.toHaveProperty('p.final');
+  });
+  it('cenário e replay validados', () => {
+    const g = createGame('bola9', { seed: 2 }), c = encodeScenario(g.balls);
+    expect(decodeScenario(c).balls!.length).toBe(10); expect(decodeScenario(c.slice(0, -4)).err).toBeTruthy();
+    expect(decodeScenario(encodeScenario([{ n: 0, x: 0, z: 0, on: true }, { n: 1, x: 0.01, z: 0, on: true }])).err).toMatch(/sobrepostas/);
+    expect(parseReplay('{').err).toBeTruthy(); expect(parseReplay('a'.repeat(70000)).err).toMatch(/grande/); expect(parseReplay('{"kind":"sinucakrsk-replay","v":2}').err).toMatch(/Versão/);
+  });
+  it('Supabase grava com a chave só no cabeçalho', async () => {
+    let q: [string, RequestInit] | null = null;
+    await supabaseStore('https://x.supabase.co/', 'k', (async (u: string, i: RequestInit) => { q = [u, i]; return new Response(null, { status: 201 }); }) as typeof fetch).saveMatch({ mode: 'bola8', wins: [1, 0], winner: 0, reason: '', players: [], highlight: null });
+    expect(q![0]).toBe('https://x.supabase.co/rest/v1/partidas'); expect(String(q![1].body)).not.toContain('"k"');
+  });
+});
+
+describe('salas', () => {
+  it('origem desconhecida é recusada e /health responde', async () => {
+    const code = await new Promise((r) => { const w = new WebSocket(`ws://127.0.0.1:${srv.port}/ws`, { origin: 'https://mal.example' }); w.on('unexpected-response', (_q, s) => r(s.statusCode)); w.on('error', () => {}); });
+    expect(code).toBe(403); expect(await (await fetch(`http://127.0.0.1:${srv.port}/health`)).json()).toMatchObject({ ok: true });
+  });
+  it('senha não vaza, sala some da lista quando privada, código errado explica', async () => {
+    const { bs, code } = await room(1, S({ password: 'segredo-x', isPublic: true }));
+    const o = await new Bot('X').open(); o.send('list'); const l = (await o.until('rooms')).rooms.find((r) => r.code === code)!; expect(l.locked).toBe(true);
+    o.send('join', { code, password: 'nao' }); expect((await o.until('err')).code).toBe('senha');
+    expect(JSON.stringify([...bs[0].log, ...o.log])).not.toContain('segredo-x');
+    o.send('join', { code: 'ZZZZZZ' }); await o.until('err', (e) => e.code === 'nao_encontrada');
+  });
+  it('dois jogadores e um espectador que entra durante o golpe convergem', async () => {
+    const { bs, code } = await room(2), t = await start(bs), A = bs[t], B = bs[1 - t];
+    B.send('shot', B.shot()); await B.until('err'); // fora da vez
+    A.send('shot', A.shot({ power: 'freio' })); expect((await A.until('err')).msg).toMatch(/Arcade/);
+    A.send('shot', A.shot({ force: 0.9 })); await B.until('shot'); await wait(500);
+    const C = await new Bot('C').open(); C.send('join', { code });
+    const sh = await C.until('shot'); expect(sh.elapsed).toBeGreaterThan(0.3); expect((await C.until('snap')).keys.length).toBeGreaterThan(0);
+    A.send('place', { rev: A.m.rev, x: -0.7, z: 0 }); // bolas rolando
+    const f = await Promise.all([A, B, C].map(async (b) => { const r = await b.until('rest'); const m = await b.until('match', (q) => q.m.g.shotNo === 1); return { r: r.final, g: m.m }; }));
+    expect(f[1]).toEqual(f[0]); expect(f[2]).toEqual(f[0]);
+    const ev = B.log.filter((m) => m.t === 'snap').flatMap((m) => (m as Msg<'snap'>).ev.map((e) => e[0])); expect(new Set(ev).size).toBe(ev.length);
+    C.send('shot', C.shot()); expect((await C.until('err')).msg).toMatch(/Espectadores/);
+    const r = [...srv.rooms.values()].find((q) => q.code === code)!; console.log('Tráfego da sala (3 pessoas, 1 abertura):', r.bytes);
+  });
+  it('rede degradada: queda após envio, retomada sem repetir tacada', async () => {
+    const { bs } = await room(2, S({ mode: 'arcade', shotClock: 30 }), 150), t = await start(bs), A = bs[t];
+    await wait(400); // chegada da última revisão
+    const s = A.shot({ force: 0.7 }), raw = encodeClient('shot', s);
+    A.ws.send(raw); await wait(60); A.ws.terminate();
+    const seen = A.log.length; A.log.splice(0, seen);
+    await A.open(A.token); A.ws.send(raw); // reenvio do mesmo identificador
+    await A.until('ack', (m) => m.id === s.id); await A.until('match', (m) => m.m.g.shotNo === 1); await wait(500);
+    expect(A.m.g.shotNo).toBe(1); expect(bs[1 - t].log.filter((m) => m.t === 'shot').length).toBe(1); expect(A.m.g.arcade!.energy.every((e) => e <= 3)).toBe(true);
+  });
+  it('ausência: prazo, vitória por abandono e bot substituto', async () => {
+    for (const action of ['vitoria', 'bot'] as const) {
+      const { bs } = await room(2), t = await start(bs), A = bs[t], B = bs[1 - t];
+      A.ws.terminate(); await B.until('room', (m) => m.room.members.some((q) => q.back > 0 && !q.online));
+      B.send('absent', { action }); expect((await B.until('err')).code).toBe('prazo');
+      await wait(1700); B.send('absent', { action });
+      if (action === 'vitoria') { const m = await B.until('match', (q) => q.m.over); expect(m.m.winner).toBe(1 - t); } else { await B.until('room', (m) => m.room.members.some((q) => q.bot)); await B.until('shot', (m) => m.seat === t); }
+    }
+  });
+  it('quatro jogadores: rotação, saída do anfitrião e retorno pelo convite', async () => {
+    const { bs, code } = await room(4, S({ mode: 'duplas' }));
+    expect((await bs[3].until('room', (m) => m.room.members.length === 4)).room.seatsMax).toBe(4);
+    bs[0].send('leave'); await bs[1].until('room', (m) => m.room.members.length === 3 && !!m.room.members.find((q) => q.seat === 1)?.host);
+    bs[0].send('join', { code }); await bs[0].until('room', (m) => m.room.you === 0 && m.room.members.length === 4);
+    const t = await start(bs), order: number[] = [];
+    for (let k = 1; k <= 4; k++) { const g = bs[0].m.g, who = g.phase === 'decision' ? g.decision!.seat : g.turn; if (g.phase === 'decision') { bs[who].send('decide', { rev: bs[who].m.rev, opt: g.decision!.opts[0] }); await wait(80); } const s = bs[0].m.g.turn; order.push(s); await wait(30); bs[s].send('shot', bs[s].shot({ dir: 1.57, force: 0.05 })); await Promise.all(bs.map((b) => b.until('match', (m) => m.m.g.shotNo === k))); }
+    console.log('Ordem em duplas:', order); expect(order[0]).toBe(t); expect(new Set(order.map((s) => s % 2)).size).toBe(2); expect(new Set(order).size).toBe(4);
+  });
+  it('estouro do relógio passa a vez', async () => {
+    const { bs, code } = await room(2, S({ shotClock: 30 })), t = await start(bs); (srv.rooms.get(code) as unknown as { deadline: number }).deadline = Date.now();
+    const m = await bs[0].until('match', (q) => !!q.note?.foul); expect(m.m.g.turn).toBe(1 - t); expect(m.note!.lines[0]).toMatch(/Tempo/);
+  });
+  it('sala vazia expira', async () => { const { bs, code } = await room(1); bs[0].ws.close(); await wait(3000); expect(srv.rooms.has(code)).toBe(false); });
+});

@@ -1,0 +1,8 @@
+{
+  "name": "@krsk/server", "version": "1.0.0", "private": true, "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/index.js --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\""
+  },
+  "dependencies": { "@krsk/physics": "*", "@krsk/protocol": "*", "@krsk/rules": "*", "ws": "8.23.4" }
+}

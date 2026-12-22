@@ -1,0 +1,41 @@
+{
+  "name": "sinucakrsk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SinucaKrsk — A última mesa. Sinuca multiplayer em primeira pessoa no navegador.",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n web,servidor -c yellow,green \"npm run dev -w apps/web\" \"npm run dev -w apps/server\"",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "build": "npm run build:web && npm run build:server",
+    "build:web": "npm run build -w apps/web",
+    "build:server": "npm run build -w apps/server",
+    "start:server": "node apps/server/dist/index.js",
+    "assets": "tsx scripts/gerar-personagem.ts",
+    "zip:web": "node scripts/zip-web.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.20.8",
+    "@types/three": "0.188.0",
+    "@types/ws": "8.18.2",
+    "concurrently": "10.1.0",
+    "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "tsx": "4.23.16",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0",
+    "vite": "8.4.5",
+    "vitest": "5.1.2"
+  }
+}
