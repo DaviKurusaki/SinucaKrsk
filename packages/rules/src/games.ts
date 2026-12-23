@@ -6,6 +6,8 @@ export interface GameOpts { seed: number; breaker?: number; callAll?: boolean; t
 export interface Module {
   title: string; summary: string; source: string; seats: number; table: 'pool9' | 'snooker12';
   rack(seed: number): BallPos[];
+  /** Montagem à mão: quantas bolas em cada fileira e o que a regra exige. `check` devolve o motivo da recusa. */
+  hand?: { rows: number[]; check(order: number[]): string | null };
   init?(g: GameState, o: GameOpts): void;
   /** Bolas que podem ser tocadas primeiro. */
   legal(g: GameState, call: Call): number[];
@@ -24,6 +26,14 @@ function triangle(rows: number[][], seed: number, x0 = P.footX, R = P.ballRadius
   return out.sort((a, b) => a.n - b.n);
 }
 const cue = (x = P.headX, z = 0): BallPos => ({ n: 0, x, z, on: true });
+/** Refaz o triângulo na ordem escolhida pelo jogador, com a mesma folga da montagem automática. */
+export function rackByHand(m: Module, order: number[], seed: number): BallPos[] | string {
+  if (!m.hand) return 'Esta modalidade não tem montagem à mão.';
+  const need = m.rack(seed).map((b) => b.n).filter((n) => n > 0).sort((a, b) => a - b), got = [...order].sort((a, b) => a - b);
+  if (got.length !== need.length || got.some((n, i) => n !== need[i])) return 'Faltam bolas no triângulo.';
+  const e = m.hand.check(order); if (e) return e;
+  let k = 0; return triangle(m.hand.rows.map((n) => order.slice(k, (k += n))), seed);
+}
 function shuffle<T>(a: T[], seed: number) { const r = rng(seed); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 export function spot(g: GameState, n: number, x = P.footX, z = 0) {
@@ -63,6 +73,7 @@ const eight: Module = {
     const r = rest.filter((n) => n !== a && n !== b);
     return [cue(), ...triangle([[1], [9, r[0]], [r[1], 8, r[2]], [r[3], r[4], r[5], r[6]], [a, r[7], r[8], r[9], b]], seed)];
   },
+  hand: { rows: [1, 2, 3, 4, 5], check: (o) => (o[4] !== 8 ? 'A 8 vai no centro, no meio da terceira fileira.' : groupOf(o[10]) === groupOf(o[14]) ? 'Nos dois cantos da base vai uma bola de 1 a 7 e uma de 9 a 15.' : null) },
   legal(g) {
     const all = on(g), gr = teamGroup(g, teamOf(g.turn));
     if (g.isBreak) return all;
@@ -120,6 +131,7 @@ function rotation(money: 9 | 10): Module {
       const r = shuffle([2, 3, 4, 5, 6, 7, 8], seed);
       return [cue(), ...triangle([[1], [r[0], r[1]], [r[2], 9, r[3]], [r[4], r[5]], [r[6]]], seed)];
     },
+    hand: { rows: ten ? [1, 2, 3, 4] : [1, 2, 3, 2, 1], check: (o) => (o[0] !== 1 ? 'A 1 vai na ponta.' : o[4] !== money ? `A ${money} vai no centro.` : null) },
     legal: (g) => [Math.min(...on(g))],
     needsCall: (g) => ten && !g.isBreak,
     resolve(g, f, i) {
@@ -170,6 +182,7 @@ const parimpar: Module = {
   summary: 'Seis bolas: pares 2, 4, 6 contra ímpares 1, 3, 5, grupos por sorteio. Toque primeiro em uma bola sua. Se cair bola do rival, conta para ele. Falta dá branca na mão. Vence quem limpar o grupo primeiro em tacada legal.',
   source: 'Variante própria da casa. Desempate: se os dois grupos acabarem na mesma tacada legal, vence quem jogou. A última bola de qualquer grupo que cair em falta volta para a marca. Na saída vale tocar qualquer bola.',
   rack: (seed) => { const o = shuffle([1, 3, 5], seed), e = shuffle([2, 4, 6], seed + 9); return [cue(), ...triangle([[o[0]], [e[0], o[1]], [e[1], o[2], e[2]]], seed)]; },
+  hand: { rows: [1, 2, 3], check: () => null },
   init(g, o) { g.groups = rng(o.seed * 31 + 7)() < 0.5 ? ['pares', 'impares'] : ['impares', 'pares']; },
   legal: (g) => (g.isBreak ? on(g) : groupLeft(g, g.groups![teamOf(g.turn)])),
   needsCall: () => false,
@@ -258,7 +271,7 @@ function this_end(g: GameState, lines: string[], ns: number[]): Ruling {
 
 const solo = (title: string, summary: string, timed: boolean): Module => ({
   title, summary, source: 'Modalidade própria do SinucaKrsk.', seats: 1, table: 'pool9',
-  rack: (seed) => eight.rack(seed),
+  rack: (seed) => eight.rack(seed), hand: eight.hand,
   init(g, o) { if (timed) g.clock = { left: o.timeLimit ?? 240, limit: o.timeLimit ?? 240, streak: 0 }; else { g.bih = 'any'; if (o.balls) { g.balls = o.balls.map((b) => ({ ...b })); g.bih = null; g.isBreak = false; } } },
   legal: (g) => on(g), needsCall: () => false,
   resolve(g, f) {

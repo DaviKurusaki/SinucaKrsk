@@ -1,5 +1,5 @@
 import { MAX_CUE_SPEED, STEEP_ELEV, TABLES, isFree, minElevation, simulate, strike, type BallPos, type CueInput, type CueLimits, type Mods, type SimEvent, type Stand, type Timeline, type Wet } from '@krsk/physics';
-import { MODULES, createGame, decide, endTurnArcade, partnerNext, setTeam, teamGroup, timeoutFoul, usePower, win, type GameOpts } from './games.ts';
+import { MODULES, createGame, rackByHand, decide, endTurnArcade, partnerNext, setTeam, teamGroup, timeoutFoul, usePower, win, type GameOpts } from './games.ts';
 import { POWERS, factsOf, teamOf, type DecisionOpt, type GameState, type Intent, type Mode, type PowerId, type Ruling, type ShotRecord } from './types.ts';
 
 export interface MatchSettings { mode: Mode; bestOf: 1 | 3 | 5; callAll: boolean; shotClock: number; assist: boolean; timeLimit?: number }
@@ -57,6 +57,14 @@ export class Match {
     if (!bihOk(this.g, x, z)) return 'A branca não pode ficar aí.';
     this.g.balls[0].x = x; this.g.balls[0].z = z; this.rev++;
     return null;
+  }
+  /** Só antes da saída, com todas as bolas na mesa. */
+  canRack(seat: number) { return !this.guard(seat, 'aim') && this.g.isBreak && !!this.mod.hand && this.g.balls.every((b) => b.on || !b.n); }
+  rack(seat: number, order: number[]): string | null {
+    const e = this.guard(seat, 'aim'); if (e) return e; if (!this.canRack(seat)) return 'A mesa só é montada antes da saída.';
+    const r = rackByHand(this.mod, order, this.seed + this.rev * 17); if (typeof r === 'string') return r;
+    const c = this.g.balls[0], T = TABLES[this.g.table]; this.g.balls = [c, ...r]; if (c.on && !isFree(T, this.g.balls, c.x, c.z, 0)) { c.x = T.headX; c.z = 0; }
+    this.rev++; return null;
   }
   doChalk(seat: number, color = this.chalkC[seat]) { this.chalk[seat] = 1; this.chalkC[seat] = color; }
   /** Derramou bebida no pano. A mancha freia as bolas e seca depois de algumas tacadas. */

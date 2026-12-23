@@ -149,7 +149,7 @@ export class Room {
         if (msg.t === 'spill') me.spillAt = now + 3000;
         return this.all(this.matchMsg());
       }
-      case 'shot': case 'place': case 'power': case 'decide': case 'chalk':
+      case 'shot': case 'place': case 'power': case 'decide': case 'chalk': case 'rack':
         if (!g || this.phase !== 'jogo' || me.spec) return this.err(c, 'fase', me.spec ? 'Espectadores não jogam.' : 'Não há partida em andamento.');
         return this.play(me, msg);
     }
@@ -165,7 +165,7 @@ export class Room {
     me.pose = p;
     this.all({ t: 'pose', seat: me.seat, p }, me.c, true);
   }
-  private play(me: M, msg: ClientMsgOf<'shot'> | ClientMsgOf<'place'> | ClientMsgOf<'power'> | ClientMsgOf<'decide'> | ClientMsgOf<'chalk'>) {
+  private play(me: M, msg: ClientMsgOf<'shot'> | ClientMsgOf<'place'> | ClientMsgOf<'power'> | ClientMsgOf<'decide'> | ClientMsgOf<'chalk'> | ClientMsgOf<'rack'>) {
     const g = this.match!, c = me.c!;
     if (msg.t === 'chalk') { g.doChalk(me.seat, msg.c); return this.all(this.matchMsg()); }
     if ('id' in msg) { if (me.ids.includes(msg.id)) return this.to(c, { t: 'ack', id: msg.id }); }
@@ -176,6 +176,7 @@ export class Room {
       if (e) { this.err(c, 'tacada', e); return this.to(c, this.matchMsg()); }
       this.remember(me, msg.id); return this.to(c, { t: 'ack', id: msg.id });
     }
+    if (msg.t === 'rack') { const e = g.rack(me.seat, msg.order); if (e) return this.err(c, 'rack', e); this.arm(); return this.all(this.matchMsg({ lines: [`${me.look.name} montou a mesa.`], foul: false, seat: me.seat })); }
     const e = msg.t === 'place' ? g.place(me.seat, msg.x, msg.z) : msg.t === 'power' ? g.power(me.seat, msg.power) : g.decide(me.seat, msg.opt);
     if (e) return this.err(c, msg.t, e);
     if (msg.t === 'power') { this.remember(me, msg.id); this.to(c, { t: 'ack', id: msg.id }); if (msg.power === 'sangue' && this.deadline) this.deadline += 10000; }

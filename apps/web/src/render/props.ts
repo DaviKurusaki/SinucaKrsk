@@ -69,7 +69,7 @@ export const CUE_WRAPS = ['#1a1715', '#d9cfb8', '#5b1f1c', '#23402f', '#23345c',
 const LEATHER = new THREE.Color('#6b4a30');
 export function tintTip(cue: THREE.Object3D, level: number, color: string) { const m = cue.userData.tip as THREE.MeshStandardMaterial | undefined; if (m) m.color.set(color).lerp(LEATHER, 1 - Math.min(1, level * 1.6)); }
 /** Taco com a sola na origem, apontando para +z. O corpo se estende para -z. */
-export function makeCue(body = 0, wrap = 0) {
+export function makeCue(body = 0, wrap = 0, text = '', ink = 0) {
   const g = new THREE.Group(), [d, l, inlay] = CUE_BODIES[body] ?? CUE_BODIES[0];
   const lathe = (pts: [number, number][], m: THREE.Material) => { const q = new THREE.LatheGeometry(pts.map(([r, z]) => new THREE.Vector2(r, z)), 20); q.rotateX(-Math.PI / 2); const k = new THREE.Mesh(q, m); k.castShadow = pts[pts.length - 1][1] - pts[0][1] > 0.2; g.add(k); return k; };
   const maple = wood('#c79a5e', '#ecd0a0', 31, 3), bw = wood(d, l, 41, 4);
@@ -77,12 +77,32 @@ export function makeCue(body = 0, wrap = 0) {
   lathe([[0.0064, 0.006], [0.0066, 0.03]], std({ color: '#f1ece0', roughness: 0.35 }));
   const mt = tex(maple.map, [3, 1]); mt.rotation = Math.PI / 2; lathe([[0.0066, 0.03], [0.0072, 0.3], [0.0103, 0.735]], std({ map: mt, roughness: 0.38 }));
   lathe([[0.0106, 0.735], [0.0106, 0.755]], std({ color: '#c9ae6a', metalness: 0.9, roughness: 0.25 }));
-  const map = canvas(256, 512, (c) => { c.drawImage(bw.map, 0, 0, 256, 512); c.fillStyle = inlay; for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(i * 64 + 10, 0); c.lineTo(i * 64 + 32, 330); c.lineTo(i * 64 + 54, 0); c.closePath(); c.fill(); } c.globalCompositeOperation = 'source-atop'; c.drawImage(bw.map, 0, 0, 0, 0, 0, 0, 1, 1); c.fillStyle = l; for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(i * 64 + 17, 0); c.lineTo(i * 64 + 32, 260); c.lineTo(i * 64 + 47, 0); c.closePath(); c.fill(); } });
-  lathe([[0.0106, 0.755], [0.0124, 1.02]], std({ map: tex(map, [1, 1]), roughness: 0.22 }));
+  const said = ink > 0 && !!text, map = canvas(256, 512, (c) => { c.drawImage(bw.map, 0, 0, 256, 512); if (said) c.setTransform(1, 0, 0, 0.42, 0, 0); c.fillStyle = inlay; for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(i * 64 + 10, 0); c.lineTo(i * 64 + 32, 330); c.lineTo(i * 64 + 54, 0); c.closePath(); c.fill(); } c.globalCompositeOperation = 'source-atop'; c.drawImage(bw.map, 0, 0, 0, 0, 0, 0, 1, 1); c.fillStyle = l; for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(i * 64 + 17, 0); c.lineTo(i * 64 + 32, 260); c.lineTo(i * 64 + 47, 0); c.closePath(); c.fill(); } c.setTransform(1, 0, 0, 1, 0, 0); });
+  lathe([[0.0106, 0.755], [0.0124, 1.02]], std({ map: tex(said ? engraved(map, text, ink) : map, [1, 1]), roughness: 0.22 }));
   lathe([[0.0126, 1.02], [0.0136, 1.32]], std({ color: CUE_WRAPS[wrap] ?? CUE_WRAPS[0], roughness: 0.85 }));
   lathe([[0.0137, 1.32], [0.0145, CUE_LEN - 0.03]], std({ map: tex(canvas(256, 128, (c) => { c.drawImage(bw.map, 0, 0, 256, 128); c.fillStyle = inlay; for (let i = 0; i < 8; i++) { c.save(); c.translate(i * 32 + 16, 64); c.rotate(0.785); c.fillRect(-7, -7, 14, 14); c.restore(); } }), [1, 1]), roughness: 0.22 }));
   lathe([[0.0145, CUE_LEN - 0.03], [0.0142, CUE_LEN - 0.004], [0, CUE_LEN]], std({ color: '#141312', roughness: 0.8 }));
   return g;
+}
+/** Nome gravado na madeira, ao longo do taco, nos dois lados. O filete claro ou escuro em volta imita o fundo do entalhe. */
+function engraved(base: HTMLCanvasElement, text: string, ink: number) {
+  const [fill, edge] = [['#e6b84a', '#3a2408'], ['#e4e8ea', '#23282b'], ['#150c06', '#d8b98a']][ink - 1];
+  return canvas(1024, 2048, (c) => { c.drawImage(base, 0, 0, 1024, 2048); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.font = '100px Bevan, serif';
+    // 1024 px dão a volta (7,3 cm) e 2048 px cobrem 26,5 cm: a letra é esticada para sair na proporção certa
+    const len = c.measureText(text).width, size = Math.min(2.1, 1240 / len); for (const u of [256, 768]) { c.save(); c.translate(u, 1290); c.rotate(Math.PI / 2); c.scale(size, size * 1.81); c.lineWidth = 9; c.strokeStyle = edge; c.strokeText(text, 0, 0); c.fillStyle = fill; c.fillText(text, 0, 0); c.restore(); } });
+}
+export const CASES: [string, string, string][] = [['#1b1a1c', '#0f0f10', '#8e1f2c'], ['#5b3419', '#3a2010', '#1f4a36'], ['#28406b', '#1a2740', '#d9cfb8'], ['#9aa1a6', '#5b6167', '#17181c']];
+/** Estojo rígido de duas partes, com alça. Origem no centro, comprimento em x, tampa que abre para trás. */
+export function makeCase(style: number, body = 0, wrap = 0) {
+  const g = new THREE.Group(), [out, trim, velvet] = CASES[style - 1] ?? CASES[0], metal = style === 4, L = 0.80, W = 0.105, T = 0.034, sh = new THREE.Shape(), r = 0.03; sh.moveTo(-L / 2 + r, -W / 2); sh.lineTo(L / 2 - r, -W / 2); sh.quadraticCurveTo(L / 2, -W / 2, L / 2, -W / 2 + r); sh.lineTo(L / 2, W / 2 - r); sh.quadraticCurveTo(L / 2, W / 2, L / 2 - r, W / 2); sh.lineTo(-L / 2 + r, W / 2); sh.quadraticCurveTo(-L / 2, W / 2, -L / 2, W / 2 - r); sh.lineTo(-L / 2, -W / 2 + r); sh.quadraticCurveTo(-L / 2, -W / 2, -L / 2 + r, -W / 2);
+  const shell = std({ color: out, roughness: metal ? 0.35 : 0.6, metalness: metal ? 0.75 : 0 }), edge = std({ color: trim, roughness: 0.55 }), brass = std({ color: '#c9a14a', metalness: 0.9, roughness: 0.3 }), lin = std({ color: velvet, roughness: 1 }), add = (p: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => { const q = new THREE.Mesh(geo, m); q.position.set(x, y, z); q.castShadow = m === shell; p.add(q); return q; };
+  const half = () => new THREE.ExtrudeGeometry(sh, { depth: T - 0.006, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.006, bevelSegments: 2, curveSegments: 6 }).rotateX(-Math.PI / 2), pad = new THREE.PlaneGeometry(L - 0.03, W - 0.022).rotateX(-Math.PI / 2);
+  add(g, half(), shell, 0, -T, 0); add(g, pad, lin, 0, 0.0015, 0); const lid = new THREE.Group(); lid.position.z = -W / 2; g.add(lid); add(lid, half(), shell, 0, 0.0005, W / 2); add(lid, pad.clone().rotateX(Math.PI), lin, 0, -0.001, W / 2);
+  for (const x of [-0.24, 0.24]) { add(g, new THREE.BoxGeometry(0.026, 0.02, 0.006), brass, x, -0.008, W / 2 + 0.004); add(lid, new THREE.BoxGeometry(0.022, 0.014, 0.006), brass, x, 0.009, W + 0.004); } for (const x of [-1, 1]) add(g, new THREE.BoxGeometry(0.02, T * 1.6, W + 0.012), edge, x * (L / 2 - 0.03), -T * 0.5 + 0.001, 0);
+  const strap = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(-0.075, -T - 0.002, 0), new THREE.Vector3(0, -T - 0.055, 0), new THREE.Vector3(0.075, -T - 0.002, 0)), 14, 0.006, 6).scale(1, 1, 1.7); add(g, strap, edge);
+  // o taco desmontado: as duas metades aparecem com a tampa aberta
+  const [d, , inl] = CUE_BODIES[body] ?? CUE_BODIES[0], cue = new THREE.Group(), rod = (a: number, b: number, l: number, col: string, x: number, z: number) => add(cue, new THREE.CylinderGeometry(a, b, l, 12).rotateZ(Math.PI / 2), std({ color: col, roughness: 0.35 }), x, 0.008, z); rod(0.0066, 0.0102, 0.70, '#dcb881', 0, 0.022); rod(0.0108, 0.0124, 0.27, d, -0.21, -0.02); rod(0.0126, 0.0136, 0.28, CUE_WRAPS[wrap] ?? CUE_WRAPS[0], 0.065, -0.02); rod(0.0137, 0.0145, 0.12, inl, 0.265, -0.02); g.add(cue);
+  g.userData.set = (open: number, full: boolean) => { lid.rotation.x = -open * 1.95; cue.visible = full && open > 0.02; }; g.userData.set(0, true); return g;
 }
 /** Descanso mecânico: haste com cruzeta apoiada no pano. Origem no apoio, haste para -z. */
 export function makeRest() {

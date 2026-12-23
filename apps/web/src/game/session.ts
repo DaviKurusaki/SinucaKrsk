@@ -27,7 +27,7 @@ export abstract class Session {
   get spec() { return TABLES[this.m.g.table]; }
   get simulating() { return this.play.active || this.busy; }
   get myTurn() { return !this.simulating && !this.m.over && this.m.g.phase === 'aim' && this.m.g.turn === this.me; }
-  abstract shoot(i: Intent): string | null; abstract place(x: number, z: number): string | null; abstract power(p: PowerId): string | null; abstract decide(o: DecisionOpt): void; abstract chalk(color: number): void; abstract nameOf(seat: number): string; abstract lookOf(seat: number): Look | null;
+  abstract shoot(i: Intent): string | null; abstract place(x: number, z: number): string | null; abstract power(p: PowerId): string | null; abstract decide(o: DecisionOpt): void; /** Triângulo montado à mão, da ponta para a base. */ abstract rack(order: number[]): string | null; abstract chalk(color: number): void; abstract nameOf(seat: number): string; abstract lookOf(seat: number): Look | null;
   /** Molhar e secar o pano: muda a física, então passa pelo árbitro. */
   abstract spill(x: number, z: number, amount: number): void; abstract wipe(x: number, z: number): void;
   /** Avisa os outros; em casa não há ninguém para avisar. */
@@ -62,6 +62,7 @@ export class LocalSession extends Session {
   place(x: number, z: number) { const e = this.match.place(this.me, x, z); if (!e) { this.sync(); this.hooks.state(); } return e; }
   power(p: PowerId) { const e = this.match.power(this.me, p); if (!e) { if (p === 'sangue' && this.deadline) this.deadline += 10000; this.sync(); this.hooks.state(); } return e; }
   decide(o: DecisionOpt) { const s = this.actor(); if (!this.match.decide(s, o)) this.after({ lines: [this.match.msg], foul: false, seat: s }); }
+  rack(order: number[]) { const e = this.match.rack(this.me, order); if (!e) { this.sync(); this.arm(); this.hooks.state(); } return e; }
   chalk(color: number) { this.match.doChalk(this.me, color); this.sync(); }
   spill(x: number, z: number, a: number) { if (!this.match.spill(x, z, a)) { this.sync(); this.hooks.state(); } }
   wipe(x: number, z: number) { if (!this.match.wipe(x, z)) { this.sync(); this.hooks.state(); } }
@@ -128,6 +129,7 @@ export class OnlineSession extends Session {
   place(x: number, z: number) { net.send('place', { rev: this.m.rev, x, z }); return null; }
   power(p: PowerId) { if (!POWERS[p].immediate) return 'Use junto com a tacada.'; net.send('power', { id: crypto.randomUUID(), rev: this.m.rev, power: p }); return null; }
   decide(o: DecisionOpt) { net.send('decide', { rev: this.m.rev, opt: o }); }
+  rack(order: number[]) { return net.send('rack', { rev: this.m.rev, order }) ? null : 'Sem conexão.'; }
   chalk(color: number) { net.send('chalk', { c: color }); }
   spill(x: number, z: number, a: number) { net.send('spill', { x, z, a }); }
   wipe(x: number, z: number) { net.send('wipe', { x, z }); }
@@ -139,8 +141,8 @@ export class OnlineSession extends Session {
 /** Os três da casa. Começam do padrão, e não do personagem de quem joga, para serem sempre os mesmos. */
 const TURMA: Record<Level, Partial<Look>> = {
   facil: { hair: 9, beard: 5, brow: 2, skin: 2, eye: 0, hairC: 0, top: 3, jacketC: 1, pants: 0, pantsC: 1, shoes: 0, shoesC: 2, pierce: 4, metal: 1, ear: 1, watch: 0, build: 0.95, head: 1, height: 0.94 },
-  medio: { hair: 8, beard: 4, brow: 1, skin: 2, eye: 0, hairC: 1, top: 0, topC: 4, pants: 0, pantsC: 4, shoes: 0, shoesC: 0, pierce: 1, metal: 0, ear: 2, neck: 2, mark: 3, watch: 0, build: 0.12, head: 2, height: 1.05, cueBody: 1 },
-  dificil: { hair: 7, beard: 0, brow: 2, skin: 4, eye: 0, hairC: 0, top: 0, topC: 1, pants: 1, pantsC: 1, shoes: 0, shoesC: 2, metal: 1, ear: 1, neck: 2, watch: 2, build: 0, head: 2, height: 1.06, glove: 1, cueBody: 3 },
+  medio: { hair: 8, beard: 4, brow: 1, skin: 2, eye: 0, hairC: 1, top: 0, topC: 4, pants: 0, pantsC: 4, shoes: 0, shoesC: 0, pierce: 1, metal: 0, ear: 2, neck: 2, mark: 3, watch: 0, build: 0.12, head: 2, height: 1.05, cueBody: 1, tattoo: 5, tatSide: 2, cueText: 'DAVI', engrave: 2 },
+  dificil: { hair: 7, beard: 0, brow: 2, skin: 4, eye: 0, hairC: 0, top: 0, topC: 1, pants: 1, pantsC: 1, shoes: 0, shoesC: 2, metal: 1, ear: 1, neck: 2, watch: 2, build: 0, head: 2, height: 1.06, glove: 1, cueBody: 3, cueCase: 1, cueText: 'JOSÉ', engrave: 1, frame: 1 },
 };
 export const botLook = (l: Level): Look => ({ ...DEFAULT_LOOK, ...TURMA[l], name: LEVELS[l].name });
 export { teamOf, rng };

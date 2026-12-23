@@ -17,18 +17,22 @@ Atualizado em 23/12/2026.
 - **Quadro de giz e máquina de pelúcias** nos cinco salões; quadro compartilhado no online
 - **Som refeito:** sem chiado contínuo; bolas, tabelas, passos por tipo de piso, vidro, ambiente e música por salão
 - **Bolas lisas** brasileiras por salão ou por escolha nos Ajustes
-- **Personagem:** modelo próprio com esqueleto e dedos, editor com aleatório, desfazer e três conjuntos salvos
+- **Celular como taco:** página própria (`taco.html`), pareamento por código ou QR, mira e efeito pelo toque, batida pelo sensor ou pelo dedo, ligação direta entre os aparelhos com o servidor de reserva
+- **Montagem à mão:** triângulo e losango, com a regra de cada modalidade, conferida também no servidor
+- **Taco:** nome gravado em três acabamentos e estojo em quatro modelos, que fica nas costas e abre no gesto
+- **Teste de desempenho:** em Ajustes, escolhe o perfil de imagem sozinho
+- **Personagem:** sete tipos de corpo, nove tatuagens com escolha do braço, onze chapéus, modelo próprio com esqueleto e dedos, editor com aleatório, desfazer e três conjuntos salvos
 - **Cinco salões**: três inventados e dois refeitos por fotos, Parts Seals (galpão inteiro pela planta: mesa vermelha sob telha azul, churrasqueira, Belina, ping-pong, fornos, serra, eixos) e Zumm (bar de neon, mesa azul, fachada no menu), placar de parede real, letreiro que reage à série, som espacial e música gerados por código
 - **Online:** salas por convite, código ou lista, senha, equipes, espectadores, chat, silenciar, expulsar, reconexão por 60 s, abandono, bot substituto
 - **Arcade, tacada da noite, "Eu faria melhor", replay em arquivo, desafios, laboratório por código, Desafio da Meia-Noite**
-- **Publicação:** Netlify, Vercel, Render, ZIP, CI e migração Supabase escritos. No ar em sinucakrsk.netlify.app, com o servidor de salas no Render (protocolo 7). Banco Supabase não ligado
+- **Publicação:** Netlify, Vercel, Render, ZIP, CI e migração Supabase escritos. No ar em sinucakrsk.netlify.app, com o servidor de salas no Render (protocolo 7 no ar; o repositório está no 8). Banco Supabase não ligado
 
 ## Verificado
 
 | Prova | Onde | Resultado |
 |---|---|---|
-| Física, regras, bot, protocolo, servidor real | `npm test` | 92 testes passam |
-| Navegador contra o build final | `npm run test:e2e` | 26 testes passam |
+| Física, regras, bot, protocolo, servidor real | `npm test` | 105 testes passam |
+| Navegador contra o build final | `npm run test:e2e` | 30 testes passam |
 | Colisão frontal ideal | `tests/fisica.test.ts` | variação de energia abaixo de 1e-12 |
 | Puxada, parada, seguida | idem | branca para em −1,03 m, −0,09 m e +0,63 m (contato em −0,06 m) |
 | 800 tacadas ao acaso e 200 com bolas encostadas | idem | nenhuma bola escapa, nenhuma trava, sem ganho de energia |
@@ -60,6 +64,7 @@ Ambiente dos testes: Chromium 153 sem janela, renderização por software (Swift
 - Snooker sem bola livre e sem regra de "miss"
 - Regras conferidas com a edição WPA de 15/09/2025 por resumo do documento, não artigo por artigo. As de snooker não foram conferidas na fonte
 - Captura do mouse testada só pelo modo de arraste, porque o navegador sem janela distorce o movimento capturado
+- Celular como taco: testado no Chromium com toque e com aceleração simulada, nunca em um aparelho de verdade. Falta calibrar a força do braço (`FULL` em `apps/web/src/core/gesto.ts`) e conferir no iPhone
 - Firefox e Safari não testados
 - Texturas são geradas no carregamento, sem formato comprimido de GPU
 - Supabase: gravação de resultados pronta e testada com servidor simulado. Progresso por usuário tem tabela e políticas, mas o jogo ainda salva só no navegador
@@ -67,6 +72,7 @@ Ambiente dos testes: Chromium 153 sem janela, renderização por software (Swift
 
 ## Próxima tarefa
 
-1. Jogar no Ryzen 5 1600 com RX 570, anotar F3 nos três perfis depois da otimização e ajustar o padrão se o médio ficar abaixo de 60 FPS
-2. Calibrar a força do gesto (`power` em `apps/web/src/game/player.ts`) com o seu mouse
-3. Testar uma partida online com um amigo em outra rede
+1. Rodar o teste de desempenho no Ryzen 5 1600 com RX 570 e guardar o resultado
+2. Testar o celular como taco em um Android e em um iPhone
+3. Calibrar a força do gesto (`power` em `apps/web/src/game/player.ts`) com o seu mouse
+4. Testar uma partida online com um amigo em outra rede

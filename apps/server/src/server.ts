@@ -1,16 +1,18 @@
 import { createServer, type IncomingMessage } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { DEFAULT_LOOK, MAX_MSG, PROTOCOL, parseClient, parseLook, type RoomListItem, type ServerMsg } from '@krsk/protocol';
-import { Room, newToken, type Client, type RoomCfg } from './room.ts';
+import { Room, newCode, newToken, type Client, type RoomCfg } from './room.ts';
 import { memoryStore, type Store } from './store.ts';
 
 export interface ServerOpts { port: number; host?: string; origins?: string[]; graceMs?: number; tickMs?: number; rackDelay?: number; store?: Store; quiet?: boolean; maxRooms?: number; perIp?: number }
-interface Conn extends Client { ws: WebSocket | null; goneAt: number }
+/** `code` e `phone`: celular emprestado como taco a esta pessoa. */
+interface Conn extends Client { ws: WebSocket | null; goneAt: number; code?: string; phone?: { send(m: ServerMsg): void; close(): void } | null }
 
 class Bucket { private n: number; private t = Date.now(); private cap: number; private rate: number; constructor(cap: number, rate: number) { this.cap = this.n = cap; this.rate = rate; } take() { const now = Date.now(); this.n = Math.min(this.cap, this.n + ((now - this.t) / 1000) * this.rate); this.t = now; if (this.n < 1) return false; this.n--; return true; } }
 
 export async function startServer(o: ServerOpts) {
-  const grace = o.graceMs ?? 60000, rooms = new Map<string, Room>(), sessions = new Map<string, Conn>(), ips = new Map<string, number>(), tries = new Map<string, Bucket>();
+  const grace = o.graceMs ?? 60000, rooms = new Map<string, Room>(), sessions = new Map<string, Conn>(), ips = new Map<string, number>(), tries = new Map<string, Bucket>(), tacos = new Map<string, Conn>();
+  const untaco = (c: Conn) => { if (c.code) tacos.delete(c.code); c.code = undefined; const p = c.phone; c.phone = null; p?.close(); };
   const log = (x: object) => { if (!o.quiet) console.log(JSON.stringify({ hora: new Date().toISOString(), ...x })); };
   const cfg: RoomCfg = { graceMs: grace, tickMs: o.tickMs ?? 40, rackDelay: o.rackDelay ?? 7000, store: o.store ?? memoryStore, log, closed: (r) => rooms.delete(r.code) };
   const boot = Date.now();
@@ -35,18 +37,26 @@ export async function startServer(o: ServerOpts) {
     ips.set(ip, (ips.get(ip) ?? 0) + 1);
     const flow = new Bucket(90, 45), chat = new Bucket(5, 0.5), join = tries.get(ip) ?? new Bucket(20, 0.33);
     tries.set(ip, join);
-    let c: Conn | null = null, bad = 0, alive = true;
+    let ph: Conn | null = null, c: Conn | null = null, bad = 0, alive = true;
     const send = (m: ServerMsg) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); };
     const err = (code: string, msg: string) => send({ t: 'err', code, msg });
     const beat = setInterval(() => { if (!alive) return ws.terminate(); alive = false; ws.ping(); }, 15000);
     ws.on('pong', () => { alive = true; });
-    const helloBy = setTimeout(() => { if (!c) ws.close(4001, 'sem identificação'); }, 8000);
+    const helloBy = setTimeout(() => { if (!c && !ph) ws.close(4001, 'sem identificação'); }, 8000);
     ws.on('message', (data, bin) => {
       const raw = data.toString();
       if (!flow.take()) { if (++bad > 60) ws.close(4008, 'mensagens demais'); return; }
       const m = bin ? null : parseClient(raw);
       if (!m) { if (++bad > 20) ws.close(4002, 'mensagens inválidas'); return err('formato', 'Mensagem inválida.'); }
       if (m.t === 'ping') { if (c && m.rtt !== undefined) c.ping = Math.round(m.rtt); return send({ t: 'pong', at: m.at, now: Date.now() }); }
+      if (m.t === 'parear') {
+        if (c || ph) return; if (m.v !== PROTOCOL) { err('versao', 'Atualize a página do celular e a do PC.'); return ws.close(4003, 'versão'); }
+        if (!join.take()) return err('limite', 'Muitas tentativas. Espere um pouco.');
+        const o = tacos.get(m.code.toUpperCase()); if (!o) return err('nao_encontrada', 'Código não encontrado. Gere outro na tela do PC.');
+        clearTimeout(helloBy); o.phone?.close(); ph = o; o.phone = { send, close: () => ws.close(4010, 'pareamento encerrado') };
+        send({ t: 'taco', code: o.code!, on: true }); return o.send(JSON.stringify({ t: 'taco', code: o.code!, on: true } satisfies ServerMsg));
+      }
+      if (ph) { if (m.t === 'tk') ph.send(JSON.stringify({ t: 'tk', d: m.d } satisfies ServerMsg)); return; }
       if (m.t === 'hello') {
         if (c) return;
         if (m.v !== PROTOCOL) { err('versao', 'Atualize a página: há uma versão nova do jogo.'); return ws.close(4003, 'versão'); }
@@ -60,6 +70,8 @@ export async function startServer(o: ServerOpts) {
         return;
       }
       if (!c) return err('sessao', 'Identifique-se primeiro.');
+      if (m.t === 'taco') { if (!m.on) return untaco(c); if (!c.code) { do c.code = newCode(); while (tacos.has(c.code)); tacos.set(c.code, c); } return send({ t: 'taco', code: c.code, on: !!c.phone }); }
+      if (m.t === 'tk') { c.phone?.send({ t: 'tk', d: m.d }); return; }
       if (m.t === 'list') return send({ t: 'rooms', rooms: list() });
       if (m.t === 'leave') { c.room?.leave(c); return send({ t: 'left', why: '' }); }
       if (m.t === 'create' || m.t === 'join') {
@@ -85,11 +97,12 @@ export async function startServer(o: ServerOpts) {
     });
     ws.on('close', () => {
       clearInterval(beat); clearTimeout(helloBy); ips.set(ip, Math.max(0, (ips.get(ip) ?? 1) - 1));
+      if (ph && ph.phone?.send === send) { ph.phone = null; if (ph.code) ph.send(JSON.stringify({ t: 'taco', code: ph.code, on: false } satisfies ServerMsg)); }
       if (c && c.ws === ws) { c.ws = null; c.online = false; c.goneAt = Date.now(); c.room?.dropped(c); }
     });
     ws.on('error', () => ws.terminate());
   }
-  const sweep = setInterval(() => { const now = Date.now(); for (const [k, s] of sessions) if (!s.online && !s.room && now - s.goneAt > grace) sessions.delete(k); if (tries.size > 5000) tries.clear(); for (const [k, n] of ips) if (!n) ips.delete(k); }, 10000);
+  const sweep = setInterval(() => { const now = Date.now(); for (const [k, s] of sessions) if (!s.online && !s.room && now - s.goneAt > grace) { untaco(s); sessions.delete(k); } if (tries.size > 5000) tries.clear(); for (const [k, n] of ips) if (!n) ips.delete(k); }, 10000);
   await new Promise<void>((ok) => http.listen(o.port, o.host ?? '0.0.0.0', ok));
   const port = (http.address() as { port: number }).port;
   log({ ev: 'pronto', porta: port, persistencia: cfg.store.kind, origens: o.origins?.length ? o.origins : 'somente localhost' });

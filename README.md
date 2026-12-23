@@ -25,6 +25,7 @@ npm run dev
 | C, E | Agachar, interagir (sentar, espelho, música, relógio, geladeira, carrinho, apoiar, brindar, servir, petisco, churrasqueira, quadro, pelúcias, limpar) |
 | G, J | Passar giz, trocar a cor do giz (azul, branco, verde, vinho) |
 | H, O | Beber, soltar o que está na mão |
+| U | Guardar o taco no estojo e montar de novo (escolha o estojo em Personagem, aba Taco) |
 | Y | Atirar tralha para onde você olha (ou a bebida que estiver na mão) |
 | Botão direito ou Espaço | Entrar e sair da mira |
 | Mouse, Shift | Mirar, mira fina |
@@ -60,6 +61,12 @@ npm run dev
 **Churrasqueira (Parts Seals):** E acende, põe os espetinhos, vira depois de uns 18 s e pega a partir de 40 s. Se esquecer, queima.
 
 **Bolas lisas:** Parts Seals e Zumm usam as quinze de cor cheia. Em Ajustes dá para escolher o tipo em qualquer salão.
+
+**Montar o triângulo:** antes da sua saída, chegue nas bolas e aperte E. Clique ou arraste cada bola para o lugar. O jogo confere a regra da modalidade (a 8 no centro, a 1 na ponta da Bola 9) e a saída vale com a ordem que você montou. Funciona também no online. Snooker não tem.
+
+**Celular como taco:** em Ajustes ou na pausa, escolha "Usar o celular como taco" e leia o QR code. No aparelho: arraste para mirar, toque na bola para o efeito, segure o botão grande, puxe o braço e empurre. Quem não liberar o sensor bate deslizando o dedo. Precisa do servidor de salas para parear, mesmo contra o bot; na mesma rede os dois conversam direto quando o navegador permite.
+
+**Desempenho:** em Ajustes, aba Imagem, "Testar meu PC" roda a mesma cena em dois perfis por 10 segundos cada, com a página recarregando entre eles, e deixa o mais bonito que segurar 60 FPS.
 
 Tudo pode ser remapeado em Ajustes. Lá também há o modo "segurar para carregar e soltar".
 
@@ -105,7 +112,7 @@ No Render, em **Environment**, troque `ALLOWED_ORIGINS` pelo endereço exato do 
 
 **Selo "Powered by Netlify":** a Netlify coloca esse selo por fora, ele não está no código. Para tirar: **Project configuration → General → Powered by Netlify badge**, desligue e salve.
 
-Um `git push` republica site e servidor. Quando o protocolo muda (agora é o 7), os dois precisam ser publicados juntos. Para voltar, use **Deploys → Publish deploy** no Netlify e **Rollback** no Render. Publicar o servidor encerra as salas abertas, porque elas ficam em memória.
+Um `git push` republica site e servidor. Quando o protocolo muda (agora é o 8), os dois precisam ser publicados juntos. Para voltar, use **Deploys → Publish deploy** no Netlify e **Rollback** no Render. Publicar o servidor encerra as salas abertas, porque elas ficam em memória.
 
 ## Limites dos planos gratuitos
 

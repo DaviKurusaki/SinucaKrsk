@@ -1,5 +1,20 @@
 {
-  "name": "@krsk/web", "version": "1.0.0", "private": true, "type": "module",
-  "scripts": { "dev": "vite", "build": "vite build", "preview": "vite preview" },
-  "dependencies": { "@krsk/physics": "*", "@krsk/protocol": "*", "@krsk/rules": "*", "@fontsource/barlow-semi-condensed": "5.3.1", "@fontsource/bevan": "5.3.1", "three": "0.188.0" }
+  "name": "@krsk/web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource/barlow-semi-condensed": "5.3.1",
+    "@fontsource/bevan": "5.3.1",
+    "@krsk/physics": "*",
+    "@krsk/protocol": "*",
+    "@krsk/rules": "*",
+    "qrcode-generator": "2.0.4",
+    "three": "0.188.0"
+  }
 }

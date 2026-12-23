@@ -151,3 +151,22 @@ describe('salas', () => {
   });
   it('sala vazia expira', async () => { const { bs, code } = await room(1); bs[0].ws.close(); await wait(3000); expect(srv.rooms.has(code)).toBe(false); });
 });
+
+describe('celular como taco', () => {
+  const phone = async (code: string, v = PROTOCOL) => { const log: ServerMsg[] = [], ws = new WebSocket(`ws://127.0.0.1:${srv.port}/ws`, { origin: 'http://localhost:5173', headers: { 'x-forwarded-for': '10.9.0.' + Math.floor(Math.random() * 250) } }); let closed = 0; ws.on('message', (d) => log.push(JSON.parse(d.toString()) as ServerMsg)); ws.on('close', (c) => { closed = c; }); await new Promise((r) => ws.once('open', r)); ws.send(encodeClient('parear', { v, code })); await wait(80); return { log, ws, closed: () => closed }; };
+  it('pareia por código, leva recados nos dois sentidos, avisa a queda e troca de aparelho', async () => {
+    const a = await new Bot('PC').open(), b = await new Bot('Outro').open(); a.send('taco', { on: true }); const { code, on } = await a.until('taco'); expect(code).toMatch(/^[A-Z2-9]{6}$/); expect(on).toBe(false);
+    const p = await phone(code.toLowerCase()); await a.until('taco', (m) => m.on); expect(p.log.at(-1)).toMatchObject({ t: 'taco', on: true });
+    p.ws.send(encodeClient('tk', { d: '{"h":0.5}' })); expect((await a.until('tk')).d).toBe('{"h":0.5}'); a.send('tk', { d: 'volta' }); await wait(60); expect(p.log.at(-1)).toEqual({ t: 'tk', d: 'volta' }); expect(b.last('tk')).toBeUndefined();
+    p.ws.send(encodeClient('create', { settings: S() })); await wait(60); expect(p.log.some((m) => m.t === 'room')).toBe(false); // celular não entra em sala
+    const q = await phone(code); expect(p.closed()).toBe(4010); expect(a.last('taco')!.on).toBe(true); q.ws.close(); await a.until('taco', (m) => !m.on && a.log.indexOf(m) > 2);
+    const r = await phone(code); a.send('taco', { on: false }); await wait(80); expect(r.closed()).toBe(4010); const z = await phone(code); expect(z.log.at(-1)).toMatchObject({ t: 'err', code: 'nao_encontrada' }); z.ws.close(); expect((await phone('AAAAAA', 1)).closed()).toBe(4003);
+  });
+  it('queda do PC mantém o celular ligado à mesma pessoa', async () => { const a = await new Bot('PC').open(); a.send('taco', { on: true }); const { code } = await a.until('taco'), p = await phone(code); a.ws.close(); await wait(60); const n = new Bot('PC'); await n.open(a.token); p.ws.send(encodeClient('tk', { d: 'oi' })); expect((await n.until('tk')).d).toBe('oi'); p.ws.close(); });
+});
+describe('montagem à mão online', () => {
+  it('quem sai monta, todos recebem igual; o outro não pode', async () => {
+    const { bs } = await room(2), t = await start(bs), o = [...bs[t].m.g.balls].filter((b) => b.n).sort((a, b) => (Math.abs(a.x - b.x) > 0.01 ? a.x - b.x : a.z - b.z)).map((b) => b.n); [o[1], o[3]] = [o[3], o[1]]; const rev = bs[t].m.rev;
+    bs[1 - t].send('rack', { rev, order: o }); expect((await bs[1 - t].until('err')).msg).toMatch(/vez/); bs[t].send('rack', { rev, order: o }); const [x, y] = await Promise.all(bs.map((b) => b.until('match', (m) => m.m.rev > rev))); expect(y.m.g.balls).toEqual(x.m.g.balls); expect(x.m.g.balls.filter((b) => b.n).sort((a, b) => (Math.abs(a.x - b.x) > 0.01 ? a.x - b.x : a.z - b.z)).map((b) => b.n)).toEqual(o);
+  });
+});

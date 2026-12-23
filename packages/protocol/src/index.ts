@@ -2,7 +2,7 @@
 import { POOL9, SNOOKER12, type BallPos, type Key, type SimEvent, type Stand } from '@krsk/physics';
 import { MODES, ONLINE_MODES, POWER_IDS, type DecisionOpt, type GameState, type MatchPublic, type Mode, type PowerId, type ShotRecord } from '@krsk/rules';
 
-export const PROTOCOL = 7;
+export const PROTOCOL = 8;
 export const MAX_MSG = 4096;
 export const MAX_REPLAY = 64 * 1024;
 
@@ -30,7 +30,7 @@ const tryV = <T>(v: V<T>, x: unknown): T | null => { try { return v(x); } catch 
 // ---- personagem ----
 export const LOOK_OPTS = {
   sex: 2, head: 4, hair: 10, beard: 6, brow: 3, glasses: 3, top: 4, pants: 2, shoes: 2, watch: 4, glove: 3, cueBody: 8, cueWrap: 6,
-  hat: 7, neck: 4, ear: 3, lens: 3, mark: 4, pattern: 6, tattoo: 3, pierce: 5, metal: 2,
+  hat: 12, neck: 4, ear: 3, lens: 3, mark: 4, pattern: 6, tattoo: 10, tatSide: 3, pierce: 5, metal: 2, frame: 7, cueCase: 5, engrave: 4,
 } as const;
 export const LOOK_COLORS = ['skin', 'eye', 'hairC', 'topC', 'jacketC', 'pantsC', 'shoesC', 'patC', 'hatC'] as const;
 export const PALETTES: Record<(typeof LOOK_COLORS)[number], string[]> = {
@@ -42,17 +42,18 @@ export const PALETTES: Record<(typeof LOOK_COLORS)[number], string[]> = {
   pantsC: ['#1f2736', '#17181b', '#4b4136', '#6f6552', '#3a4a5e', '#5a2f28', '#cfc7b2', '#34503a'],
   shoesC: ['#1a1613', '#5a3620', '#d9d4c7', '#7c2222', '#2b3f5c', '#c98b2b', '#2f6b4a'],
   patC: ['#f1ead8', '#15171b', '#b3141f', '#1f5a3c', '#2a4a8a', '#e0a52e', '#d9601f', '#c2407e'],
-  hatC: ['#e8dcc0', '#17181c', '#5a3a22', '#7c1f22', '#1f4a36', '#28406b', '#6b6f73', '#d9601f'],
+  hatC: ['#e8dcc0', '#17181c', '#5a3a22', '#7c1f22', '#1f4a36', '#28406b', '#6b6f73', '#d9601f', '#e9b41c', '#f3f1ea', '#c0202c'],
 };
-export type Look = { name: string; height: number; build: number; arms: number } & { -readonly [K in keyof typeof LOOK_OPTS]: number } & { [K in (typeof LOOK_COLORS)[number]]: number };
-export const DEFAULT_LOOK: Look = { name: 'Jogador', height: 1, build: 0.4, arms: 1, sex: 0, head: 0, hair: 1, beard: 0, brow: 1, glasses: 0, top: 2, pants: 0, shoes: 0, watch: 1, glove: 0, cueBody: 0, cueWrap: 0, skin: 2, eye: 0, hairC: 1, topC: 0, jacketC: 0, pantsC: 0, shoesC: 1, hat: 0, neck: 0, ear: 0, lens: 0, mark: 0, pattern: 0, tattoo: 0, pierce: 0, metal: 0, patC: 0, hatC: 0 };
-const lookShape: Shape = { name: str(18, 1), height: num(0.88, 1.12), build: num(0, 1), arms: num(0.95, 1.05) };
+/** `cueText`: o que está gravado no cabo do taco. */
+export type Look = { name: string; cueText: string; height: number; build: number; arms: number } & { -readonly [K in keyof typeof LOOK_OPTS]: number } & { [K in (typeof LOOK_COLORS)[number]]: number };
+export const DEFAULT_LOOK: Look = { name: 'Jogador', cueText: '', height: 1, build: 0.4, arms: 1, sex: 0, head: 0, hair: 1, beard: 0, brow: 1, glasses: 0, top: 2, pants: 0, shoes: 0, watch: 1, glove: 0, cueBody: 0, cueWrap: 0, skin: 2, eye: 0, hairC: 1, topC: 0, jacketC: 0, pantsC: 0, shoesC: 1, hat: 0, neck: 0, ear: 0, lens: 0, mark: 0, pattern: 0, tattoo: 0, pierce: 0, metal: 0, patC: 0, hatC: 0, tatSide: 0, frame: 0, cueCase: 0, engrave: 0 };
+const lookShape: Shape = { name: str(18, 1), cueText: str(16), height: num(0.84, 1.16), build: num(0, 1), arms: num(0.95, 1.05) };
 for (const k in LOOK_OPTS) lookShape[k] = int(0, LOOK_OPTS[k as keyof typeof LOOK_OPTS] - 1);
 for (const k of LOOK_COLORS) lookShape[k] = int(0, PALETTES[k].length - 1);
 /** Opções criadas depois da primeira versão: personagens salvos antes delas entram com o padrão, em vez de se perderem. */
-for (const k of ['hat', 'neck', 'ear', 'lens', 'mark', 'pattern', 'tattoo', 'pierce', 'metal', 'patC', 'hatC'] as const) { const v = lookShape[k]; lookShape[k] = (x) => v(x ?? DEFAULT_LOOK[k]); }
+for (const k of ['hat', 'neck', 'ear', 'lens', 'mark', 'pattern', 'tattoo', 'pierce', 'metal', 'patC', 'hatC', 'tatSide', 'frame', 'cueCase', 'engrave', 'cueText'] as const) { const v = lookShape[k]; lookShape[k] = (x) => v(x ?? DEFAULT_LOOK[k]); }
 export const vLook = obj(lookShape) as unknown as V<Look>;
-export const parseLook = (x: unknown): Look | null => { const l = tryV(vLook, x); return l && { ...l, name: cleanName(l.name) || 'Jogador' }; };
+export const parseLook = (x: unknown): Look | null => { const l = tryV(vLook, x); return l && { ...l, name: cleanName(l.name) || 'Jogador', cueText: cleanName(l.cueText).slice(0, 16) }; };
 export const cleanName = (s: string) => s.normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 18);
 export const cleanChat = (s: string) => s.normalize('NFC').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 140);
 
@@ -93,7 +94,7 @@ export function standOf(e: { i?: number; n?: number; f?: number; x?: number; z?:
 /** Pose compacta: posição do corpo, olhar e dados do taco. */
 export const vPose = obj({
   s: one(...BODY), x: num(-15, 15), y: num(-1, 3), z: num(-15, 15), yaw: num(-7, 7), pitch: num(-1.6, 1.6), crouch: num(0, 1), sp: num(0, 6),
-  aim: opt(obj({ x: num(-3, 3), z: num(-2, 2), dir: num(-7, 7), elev: num(0, 1.45), pull: num(-0.2, 0.6), ox: num(-1, 1), oy: num(-1, 1), rest: bool })), g: opt(one(...GESTURES, 'giz', 'beber', 'pegar', 'apoiar', 'comer', 'brindar', 'churras', 'mexer', 'servir', 'catar', 'puxar', 'escorregar', 'atirar')), l: opt(bool),
+  aim: opt(obj({ x: num(-3, 3), z: num(-2, 2), dir: num(-7, 7), elev: num(0, 1.45), pull: num(-0.2, 0.6), ox: num(-1, 1), oy: num(-1, 1), rest: bool })), g: opt(one(...GESTURES, 'giz', 'beber', 'pegar', 'apoiar', 'comer', 'brindar', 'churras', 'mexer', 'servir', 'catar', 'puxar', 'escorregar', 'atirar', 'estojo')), l: opt(bool), /** Taco guardado no estojo. */ e: opt(bool),
   /** Ponto que a mão alcança em `mexer`: quadro, carrinho, máquina, pano ou bola no chão. */
   r: opt(obj({ x: num(-15, 15), y: num(-1, 3), z: num(-15, 15) })),
   /** Garrafa: na mão ou apoiada na tabela, e quanto resta. */
@@ -124,6 +125,10 @@ const M = {
   place: { rev: int(0, 1e9), x: num(-3, 3), z: num(-2, 2) },
   power: { id: str(40, 8), rev: int(0, 1e9), power: one(...POWER_IDS) },
   decide: { rev: int(0, 1e9), opt: one<DecisionOpt>('aceitar', 'rearmar', 'recolocar8', 'jogar', 'devolver') },
+  /** Montagem à mão: o número da bola de cada lugar, da ponta para a base. */
+  rack: { rev: int(0, 1e9), order: arr(int(1, 15), 15, 3) },
+  /** Celular como taco. O PC pede um código; o celular entra com ele; `tk` leva recados entre os dois sem o servidor interpretar. */
+  taco: { on: bool }, parear: { v: int(1, 99), code: str(8, 6) }, tk: { d: str(3000, 1) },
   chalk: { c: opt(int(0, CHALKS.length - 1)) },
   spill: { x: num(-3, 3), z: num(-2, 2), a: num(0, 1) },
   wipe: { x: num(-3, 3), z: num(-2, 2) },
@@ -166,6 +171,7 @@ export type ServerMsg =
   | { t: 'rest'; n: number; final: BallPos[] }
   | { t: 'pose'; seat: number; p: Pose } | { t: 'chat'; seat: number; name: string; text: string; quick?: boolean }
   | { t: 'fx'; seat: number; e: Fx } | { t: 'quadro'; s: Stroke[]; all?: boolean }
+  | { t: 'taco'; code: string; on: boolean } | { t: 'tk'; d: string }
   | { t: 'best'; best: ShotRecord | null }
   | { t: 'err'; code: string; msg: string } | { t: 'ack'; id: string } | { t: 'pong'; at: number; now: number };
 
