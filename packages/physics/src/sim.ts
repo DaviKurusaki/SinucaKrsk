@@ -13,7 +13,7 @@ export const SNAP_DT = 1 / 25;
 export interface BallPos { n: number; x: number; z: number; on: boolean }
 export interface Body {
   n: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; wx: number; wy: number; wz: number;
-  st: 'on' | 'fall' | 'pocketed' | 'off'; hole: number; moving: boolean;
+  st: 'on' | 'air' | 'fall' | 'pocketed' | 'off'; hole: number; moving: boolean;
 }
 export type SimEvent =
   | { t: number; k: 'strike'; a: number; x: number; z: number; v: number; miss: boolean }
@@ -21,13 +21,19 @@ export type SimEvent =
   | { t: number; k: 'cushion'; a: number; x: number; z: number; v: number; jaw: boolean }
   | { t: number; k: 'drop'; a: number; hole: number; x: number; z: number; v: number }
   | { t: number; k: 'pocket'; a: number; hole: number; x: number; z: number; v: number }
-  | { t: number; k: 'off'; a: number; x: number; z: number; v: number };
+  /** Quique depois de um voo: no pano ou na madeira da tabela. */
+  | { t: number; k: 'land'; a: number; x: number; z: number; v: number; wood: boolean }
+  /** Saiu da mesa: altura e velocidade na beirada, para quem exibe continuar a queda até o chão. */
+  | { t: number; k: 'off'; a: number; x: number; z: number; v: number; y: number; vx: number; vy: number; vz: number };
 
 /** Quadro de uma bola: t, x, y, z, wx, wy, wz. */
 export type Key = [number, number, number, number, number, number, number];
-/** `brake`: bolas cujo contato ativa o Freio de Mão. */
-export interface Mods { brake?: number[]; rubber?: boolean }
-export interface Strike { vx: number; vz: number; wx: number; wy: number; wz: number; miss: boolean }
+/** Poça de cerveja no pano: centro, raio e quantas tacadas faltam para secar. */
+export interface Wet { x: number; z: number; r: number; d: number }
+/** `brake`: bolas cujo contato ativa o Freio de Mão. `wet`: partes molhadas do pano. */
+export interface Mods { brake?: number[]; rubber?: boolean; wet?: Wet[] }
+/** `vy`: subida da branca no salto. Ausente em replays antigos. */
+export interface Strike { vx: number; vy?: number; vz: number; wx: number; wy: number; wz: number; miss: boolean }
 export interface Timeline {
   dur: number; events: SimEvent[]; tracks: Map<number, Key[]>; final: BallPos[];
   diag: { steps: number; maxIter: number; stuck: number; ms: number; e0: number; energy: number[] };
@@ -36,7 +42,11 @@ export interface CueInput { dir: number; power: number; elev: number; ox: number
 export interface CueLimits { vmax: number; safe: number }
 
 export const MAX_CUE_SPEED = 6.1;
+/** Até aqui a tacada é comum; acima, só de propósito (salto e massé, com o taco em pé). */
 export const MAX_ELEV = 0.7;
+export const STEEP_ELEV = 1.4;
+/** Atrito de rolamento no pano encharcado. */
+export const WET_ROLL = 0.085;
 export const MAX_OFFSET = 0.7;
 export const BASE_SAFE = 0.5;
 const CUE_MASS = 0.54;
@@ -61,13 +71,16 @@ export function strike(spec: TableSpec, c: CueInput, lim: CueLimits = { vmax: MA
   const upx = fx * se, upy = ce, upz = fz * se;
   const px = R * (rx * a + upx * b - fx * ce * d), py = R * (upy * b + se * d), pz = R * (rz * a + upz * b - fz * ce * d);
   const I = 0.4 * m * R * R;
-  return { vx: jx / m, vz: jz / m, wx: (py * jz - pz * jy) / I, wy: (pz * jx - px * jz) / I, wz: (px * jy - py * jx) / I, miss };
+  // O taco inclinado aperta a branca contra a ardósia e ela rebate para cima. Pancada fraca o pano absorve;
+  // com o taco quase em pé (massé) a sola segura a bola e ela não salta.
+  const up = (0.5 * se * J) / m - 0.7, vy = up > 0.15 ? up * Math.min(1, Math.max(0, 1 - (c.elev - 0.85) / 0.3)) : 0;
+  return { vx: jx / m, vy, vz: jz / m, wx: (py * jz - pz * jy) / I, wy: (pz * jx - px * jz) / I, wz: (px * jy - py * jx) / I, miss };
 }
 
 export function energy(spec: TableSpec, bs: Body[]) {
   const m = spec.ballMass, I = 0.4 * m * spec.ballRadius ** 2;
   let e = 0;
-  for (const b of bs) if (b.st === 'on' || b.st === 'fall') e += 0.5 * m * (b.vx * b.vx + b.vz * b.vz) + 0.5 * I * (b.wx * b.wx + b.wy * b.wy + b.wz * b.wz);
+  for (const b of bs) if (b.st === 'on' || b.st === 'fall' || b.st === 'air') e += 0.5 * m * (b.vx * b.vx + b.vz * b.vz) + 0.5 * I * (b.wx * b.wx + b.wy * b.wy + b.wz * b.wz);
   return e;
 }
 
@@ -98,6 +111,7 @@ export function simulate(spec: TableSpec, balls: BallPos[], s: Strike | null, op
     if (c) {
       wake(c);
       c.vx = s.vx; c.vz = s.vz; c.wx = s.wx; c.wy = s.wy; c.wz = s.wz;
+      if (s.vy) { c.vy = s.vy; c.st = 'air'; }
       emit({ t: 0, k: 'strike', a: 0, x: c.x, z: c.z, v: Math.hypot(s.vx, s.vz), miss: s.miss });
       key(c);
     }
@@ -109,7 +123,7 @@ export function simulate(spec: TableSpec, balls: BallPos[], s: Strike | null, op
   /** Atrito com o pano: deslizamento -> rolamento -> repouso, sem inverter ao parar. */
   const cloth = (b: Body, dt: number) => {
     const { slide, spin } = spec.mu;
-    const roll = b.n === 0 && mods.brake && cueHit ? spec.mu.roll * 2 : spec.mu.roll;
+    const roll = b.n === 0 && mods.brake && cueHit ? spec.mu.roll * 2 : spec.mu.roll, soaked = mods.wet?.some((q) => { const dx = b.x - q.x, dz = b.z - q.z; return dx * dx + dz * dz < q.r * q.r; });
     let left = dt;
     const ux = b.vx + R * b.wz, uz = b.vz - R * b.wx, u = Math.sqrt(ux * ux + uz * uz);
     if (u > 1e-9) {
@@ -120,7 +134,7 @@ export function simulate(spec: TableSpec, balls: BallPos[], s: Strike | null, op
       left -= ts;
     }
     if (left > 0) {
-      const v = Math.sqrt(b.vx * b.vx + b.vz * b.vz), dv = roll * G * left;
+      const v = Math.sqrt(b.vx * b.vx + b.vz * b.vz), dv = (soaked ? WET_ROLL : roll) * G * left;
       if (v <= dv) { b.vx = 0; b.vz = 0; } else { const f = 1 - dv / v; b.vx *= f; b.vz *= f; }
       b.wx = b.vz / R; b.wz = -b.vx / R;
     }
@@ -300,6 +314,61 @@ export function simulate(spec: TableSpec, balls: BallPos[], s: Strike | null, op
     }
   };
 
+  // ---- bola no ar: salto, quique, passagem por cima das outras e da tabela ----
+  const AIR = 10, OX = L + spec.railWidth, OZ = W + spec.railWidth, top = spec.railTop;
+  /** Quique em superfície horizontal: restituição e atrito com o giro. */
+  const bounce = (b: Body, e: number, mu: number) => {
+    const vn = -b.vy, ux = b.vx + R * b.wz, uz = b.vz - R * b.wx, u = Math.sqrt(ux * ux + uz * uz);
+    if (u > 1e-9) { const j = Math.min(mu * (1 + e) * vn, (2 / 7) * u), k = 2.5 / R, jx = (-j * ux) / u, jz = (-j * uz) / u; b.vx += jx; b.vz += jz; b.wx -= k * jz; b.wz += k * jx; }
+    b.vy = e * vn;
+  };
+  const fly = (b: Body) => {
+    const h = DT / AIR;
+    for (let i = 0; i < AIR && b.st === 'air'; i++) {
+      b.vy -= G * h; b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h;
+      // outras bolas: choque em três dimensões; a de baixo está apoiada na mesa e não afunda
+      for (const o of bs) {
+        if (o === b || (o.st !== 'on' && o.st !== 'air')) continue;
+        let nx = o.x - b.x, ny = o.y - b.y, nz = o.z - b.z; const d2 = nx * nx + ny * ny + nz * nz;
+        if (d2 >= D2) continue;
+        const d = Math.sqrt(d2) || 1; nx /= d; ny /= d; nz /= d;
+        const vn = (b.vx - o.vx) * nx + (b.vy - o.vy) * ny + (b.vz - o.vz) * nz;
+        if (vn <= 0) continue;
+        wake(o); const j = 0.5 * (1 + eB) * vn;
+        b.vx -= j * nx; b.vy -= j * ny; b.vz -= j * nz; o.vx += j * nx; o.vz += j * nz;
+        if (o.st === 'air') o.vy += j * ny; else if (j * ny > 0.4) { o.st = 'air'; o.vy = j * ny; }
+        if (mods.brake?.includes(b.n === 0 ? o.n : o.n === 0 ? b.n : -1)) cueHit = true;
+        emit({ t, k: 'ball', a: b.n, b: o.n, x: b.x + nx * R, z: b.z + nz * R, v: vn }); key(b); key(o);
+      }
+      const ax = Math.abs(b.x), az = Math.abs(b.z), sx = b.x < 0 ? -1 : 1, sz = b.z < 0 ? -1 : 1, hole = holeAt(b);
+      if (hole) { if (b.y <= R) { b.st = 'fall'; b.hole = hole.id; key(b); emit({ t, k: 'drop', a: b.n, hole: hole.id, x: b.x, z: b.z, v: Math.sqrt(b.vx * b.vx + b.vz * b.vz) }); } continue; }
+      if (ax > OX || az > OZ) { if (b.y < top + R) { b.st = 'off'; b.moving = false; key(b); emit({ t, k: 'off', a: b.n, x: b.x, z: b.z, v: Math.sqrt(b.vx * b.vx + b.vz * b.vz), y: b.y, vx: b.vx, vy: b.vy, vz: b.vz }); } continue; }
+      if (ax > L || az > W) {
+        // em cima da madeira: quica e escorrega para o lado mais próximo, nunca fica parada ali
+        if (b.y >= top + R || b.vy > 0) continue;
+        const long = az - W > ax - L, over = long ? az - W : ax - L, out = over > 0.03 ? 1 : -1, hit = -b.vy;
+        b.y = top + R; if (hit > 0.3) { bounce(b, 0.45, 0.25); emit({ t, k: 'land', a: b.n, x: b.x, z: b.z, v: hit, wood: true }); key(b); } else b.vy = 0;
+        if (long) b.vz += out * sz * 1.5 * h; else b.vx += out * sx * 1.5 * h;
+        continue;
+      }
+      // borracha: de frente se a bola está baixa, na quina de cima se está passando
+      const gx = L - ax, gz = W - az, wx = gx < gz, gap = wx ? gx : gz, nx = wx ? -sx : 0, nz = wx ? 0 : -sz, vo = -(b.vx * nx + b.vz * nz);
+      if (gap < R && vo > 0) {
+        if (b.y <= top) { b.x += nx * (R - gap); b.z += nz * (R - gap); hitCushion(b, nx, nz, false); }
+        else {
+          const dy = b.y - top, d = Math.sqrt(gap * gap + dy * dy);
+          if (d < R) { const qx = (nx * gap) / d, qz = (nz * gap) / d, qy = dy / d, vn = -(b.vx * qx + b.vy * qy + b.vz * qz); if (vn > 0) { const j = 1.6 * vn; b.vx += j * qx; b.vy += j * qy; b.vz += j * qz; emit({ t, k: 'cushion', a: b.n, x: b.x - nx * R, z: b.z - nz * R, v: vn, jaw: false }); key(b); } }
+        }
+      }
+      if (b.y <= R && b.vy < 0) {
+        const hit = -b.vy; b.y = R; bounce(b, 0.5, 0.2);
+        if (hit > 0.12) emit({ t, k: 'land', a: b.n, x: b.x, z: b.z, v: hit, wood: false });
+        if (b.vy < 0.22) { b.vy = 0; b.st = 'on'; }
+        key(b);
+      }
+    }
+  };
+
   const snapDt = opt.snapDt ?? SNAP_DT;
   let nextSnap = snapDt;
   while (!halted && t < MAX_T) {
@@ -312,8 +381,8 @@ export function simulate(spec: TableSpec, balls: BallPos[], s: Strike | null, op
         if (!opt.frictionless) cloth(b, DT);
         const h = near(b) ? holeAt(b) : undefined;
         if (h) { b.st = 'fall'; b.hole = h.id; b.vy = 0; b.moving = true; key(b); emit({ t, k: 'drop', a: b.n, hole: h.id, x: b.x, z: b.z, v: Math.sqrt(b.vx * b.vx + b.vz * b.vz) }); }
-        else if (Math.abs(b.x) > L + 0.2 || Math.abs(b.z) > W + 0.2) { b.st = 'off'; b.moving = false; key(b); emit({ t, k: 'off', a: b.n, x: b.x, z: b.z, v: 0 }); }
-      }
+        else if (Math.abs(b.x) > L + 0.2 || Math.abs(b.z) > W + 0.2) { b.st = 'off'; b.moving = false; key(b); emit({ t, k: 'off', a: b.n, x: b.x, z: b.z, v: 0, y: b.y, vx: b.vx, vy: 0, vz: b.vz }); }
+      } else if (b.st === 'air') { fly(b); if (keysOn && diag.steps % 3 === 0) key(b); }
       if (b.st === 'fall') fall(b);
     }
     if (!any) break;

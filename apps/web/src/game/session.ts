@@ -1,12 +1,12 @@
 /** Sessões de jogo. Local e online expõem a mesma interface e tocam a mesma linha do tempo física. */
 import { TABLES, sampleTrack, simulate, strike, minElevation, rng, type BallPos, type Key, type SimEvent } from '@krsk/physics';
-import { LEVELS, MODULES, Match, POWERS, cueSetup, teamOf, type BotMove, type DecisionOpt, type Intent, type Level, type MatchPublic, type MatchSettings, type PowerId, type ShotRecord } from '@krsk/rules';
-import type { Look, Pose, RoomPublic, ServerMsg } from '@krsk/protocol';
+import { LEVELS, MODULES, Match, POWERS, cueSetup, modsOf, teamOf, type BotMove, type DecisionOpt, type Intent, type Level, type MatchPublic, type MatchSettings, type PowerId, type ShotRecord } from '@krsk/rules';
+import type { Fx, Look, Pose, RoomPublic, ServerMsg, Stroke } from '@krsk/protocol';
 import { net } from '../core/net.ts';
 
 export interface Note { lines: string[]; foul: boolean; seat: number }
 export interface ShotInfo { seat: number; dir: number; elev: number; ox: number; oy: number; force: number; own: boolean; before: BallPos[] }
-export interface Hooks { shot(i: ShotInfo): void; event(e: SimEvent): void; state(n?: Note): void; error(m: string): void; best(r: ShotRecord | null): void; room?(): void; pose?(seat: number, p: Pose): void; chat?(seat: number, name: string, text: string, quick: boolean): void; left?(why: string): void }
+export interface Hooks { shot(i: ShotInfo): void; event(e: SimEvent): void; state(n?: Note): void; error(m: string): void; best(r: ShotRecord | null): void; room?(): void; pose?(seat: number, p: Pose): void; chat?(seat: number, name: string, text: string, quick: boolean): void; left?(why: string): void; fx?(seat: number, e: Fx): void; quadro?(s: Stroke[], all: boolean): void }
 
 /** Reproduz trilhas de bolas. Aceita dados completos (local) ou em fluxo (rede), com buffer e eventos sem repetição. */
 export class Playback {
@@ -28,6 +28,11 @@ export abstract class Session {
   get simulating() { return this.play.active || this.busy; }
   get myTurn() { return !this.simulating && !this.m.over && this.m.g.phase === 'aim' && this.m.g.turn === this.me; }
   abstract shoot(i: Intent): string | null; abstract place(x: number, z: number): string | null; abstract power(p: PowerId): string | null; abstract decide(o: DecisionOpt): void; abstract chalk(color: number): void; abstract nameOf(seat: number): string; abstract lookOf(seat: number): Look | null;
+  /** Molhar e secar o pano: muda a física, então passa pelo árbitro. */
+  abstract spill(x: number, z: number, amount: number): void; abstract wipe(x: number, z: number): void;
+  /** Avisa os outros; em casa não há ninguém para avisar. */
+  fx(_e: Fx) { /* só online */ }
+  draw(_s?: Stroke) { /* só online */ }
   update(dt: number) { this.play.update(dt); }
   dispose() { this.play.active = false; }
   protected info(seat: number, i: Pick<Intent, 'dir' | 'ox' | 'oy' | 'force'>, elev: number, own: boolean, before: BallPos[]): ShotInfo { return { seat, dir: i.dir, elev, ox: i.ox, oy: i.oy, force: i.force, own, before }; }
@@ -58,6 +63,8 @@ export class LocalSession extends Session {
   power(p: PowerId) { const e = this.match.power(this.me, p); if (!e) { if (p === 'sangue' && this.deadline) this.deadline += 10000; this.sync(); this.hooks.state(); } return e; }
   decide(o: DecisionOpt) { const s = this.actor(); if (!this.match.decide(s, o)) this.after({ lines: [this.match.msg], foul: false, seat: s }); }
   chalk(color: number) { this.match.doChalk(this.me, color); this.sync(); }
+  spill(x: number, z: number, a: number) { if (!this.match.spill(x, z, a)) { this.sync(); this.hooks.state(); } }
+  wipe(x: number, z: number) { if (!this.match.wipe(x, z)) { this.sync(); this.hooks.state(); } }
   back() { const u = this.undo.pop(); if (!u || this.simulating) return false; this.match.g = JSON.parse(u.state) as Match['g']; this.match.chalk = JSON.parse(u.chalk) as number[]; this.match.rev++; this.match.over = false; this.match.winner = null; this.sync(); this.hooks.state(); return true; }
   setBalls(bs: BallPos[]) { const g = this.match.g; g.balls = bs.map((b) => ({ ...b })); g.phase = 'aim'; g.bih = null; g.isBreak = false; this.match.rev++; this.sync(); this.hooks.state(); }
   override update(dt: number) {
@@ -78,7 +85,7 @@ export class LocalSession extends Session {
 }
 
 export class OnlineSession extends Session {
-  override kind = 'online' as const; override room: RoomPublic | null = null; private queue: Extract<ServerMsg, { t: 'match' }>[] = []; private pend: { id: string; msg: object; at: number; ack: boolean } | null = null; private own = -1; private restN = 0; private started = false; poses = new Map<number, Pose>();
+  override kind = 'online' as const; override room: RoomPublic | null = null; private queue: Extract<ServerMsg, { t: 'match' }>[] = []; private pend: { id: string; msg: object; at: number; ack: boolean } | null = null; private own = -1; private restN = 0; private started = false; poses = new Map<number, Pose>(); strokes: Stroke[] = []; /** Garrafas apoiadas na mesa da sala, para refazer o salão ao voltar. */ stuff = new Map<number, Fx>();
   constructor(h: Hooks) { super(h); this.play.onEvent = (e) => h.event(e); this.play.onDone = () => { if (this.own !== 0 && this.restN >= this.play.n) this.flush(); else this.busy = true; }; }
   get ready() { return !!this.m; }
   nameOf(s: number) { return this.room?.members.find((q) => q.seat === s)?.name ?? '—'; } lookOf(s: number) { return this.room?.members.find((q) => q.seat === s)?.look ?? null; }
@@ -100,6 +107,8 @@ export class OnlineSession extends Session {
       case 'err': if (this.pend && ['tacada', 'desatualizado', 'vez', 'fase', 'power'].includes(m.code)) { this.pend = null; if (this.own === 0) { this.own = -1; this.play.active = false; this.busy = false; this.hooks.state(); } } this.hooks.error(m.msg); break;
       case 'pose': this.poses.set(m.seat, m.p); this.hooks.pose?.(m.seat, m.p); break;
       case 'chat': this.hooks.chat?.(m.seat, m.name, m.text, !!m.quick); break;
+      case 'fx': this.keep(m.e); this.hooks.fx?.(m.seat, m.e); break;
+      case 'quadro': if (m.all) this.strokes = []; this.strokes.push(...m.s); this.hooks.quadro?.(m.s, !!m.all); break;
       case 'best': this.hooks.best(m.best); break;
       case 'left': this.hooks.left?.(m.why); break;
     }
@@ -111,7 +120,7 @@ export class OnlineSession extends Session {
     const msg = { id: crypto.randomUUID(), rev: this.m.rev, turn: this.me, dir: i.dir, force: i.force, elev: i.elev, ox: i.ox, oy: i.oy, call: i.call, push: i.push || undefined, power: i.power ?? undefined };
     if (!net.send('shot', msg)) return 'Sem conexão.'; this.pend = { id: msg.id, msg, at: performance.now(), ack: false }; this.own = 0;
     const pw = i.power, cs = cueSetup(i, elev, this.m.chalk[this.me], pw), st = strike(T, cs.input, cs.lim);
-    const tl = simulate(T, g.balls, st, { mods: { ...(pw === 'freio' && { brake: MODULES[g.mode].legal(g, i.call) }), ...(pw === 'borracha' && { rubber: true }) } }); this.physMs = tl.diag.ms;
+    const tl = simulate(T, g.balls, st, { mods: modsOf(pw ?? null, () => MODULES[g.mode].legal(g, i.call), this.m.wet) }); this.physMs = tl.diag.ms;
     this.play.start(0, g.balls, T.ballRadius, 0, tl.dur); this.play.push([...tl.tracks], tl.events.map((e, k) => [k, e])); this.hooks.shot(this.info(this.me, i, elev, true, g.balls)); return null;
   }
   /** Depois de reconectar, reenvia a mesma tacada com o mesmo identificador: o servidor ignora repetição. */
@@ -120,6 +129,11 @@ export class OnlineSession extends Session {
   power(p: PowerId) { if (!POWERS[p].immediate) return 'Use junto com a tacada.'; net.send('power', { id: crypto.randomUUID(), rev: this.m.rev, power: p }); return null; }
   decide(o: DecisionOpt) { net.send('decide', { rev: this.m.rev, opt: o }); }
   chalk(color: number) { net.send('chalk', { c: color }); }
+  spill(x: number, z: number, a: number) { net.send('spill', { x, z, a }); }
+  wipe(x: number, z: number) { net.send('wipe', { x, z }); }
+  private keep(e: Fx) { if (e.i === undefined) return; if (e.k === 'por') this.stuff.set(e.i, e); else this.stuff.delete(e.i); }
+  override fx(e: Fx) { this.keep(e); net.send('fx', { e }); }
+  override draw(s?: Stroke) { if (s) this.strokes.push(s); else this.strokes = []; net.send('quadro', { s }); }
 }
 export const botLook = (l: Level, base: Look): Look => ({ ...base, name: LEVELS[l].name, ...(l === 'facil' ? { sex: 0, hair: 6, beard: 1, skin: 3, top: 0, topC: 5, build: 0.85, pants: 0, glasses: 0, hairC: 1, jacketC: 3, head: 1 } : l === 'medio' ? { sex: 1, hair: 4, beard: 0, skin: 1, top: 1, topC: 7, build: 0.45, pants: 1, glasses: 2, hairC: 6, head: 2, height: 0.94 } : { sex: 0, hair: 1, beard: 2, skin: 5, top: 2, topC: 1, jacketC: 2, build: 0.35, pants: 1, glasses: 0, hairC: 7, head: 3, height: 1.04 }), glove: l === 'dificil' ? 1 : 0, cueBody: l === 'dificil' ? 3 : 0 });
 export { teamOf, rng };

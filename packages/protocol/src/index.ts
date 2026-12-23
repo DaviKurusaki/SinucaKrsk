@@ -2,7 +2,7 @@
 import { POOL9, SNOOKER12, type BallPos, type Key, type SimEvent } from '@krsk/physics';
 import { MODES, ONLINE_MODES, POWER_IDS, type DecisionOpt, type GameState, type MatchPublic, type Mode, type PowerId, type ShotRecord } from '@krsk/rules';
 
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 export const MAX_MSG = 4096;
 export const MAX_REPLAY = 64 * 1024;
 
@@ -69,12 +69,31 @@ interface Intent2 { call: { ball: number; pocket: number } | 'defesa' | null }
 /** Cores de giz, na ordem usada por `chalkC`. */
 export const CHALKS = [{ name: 'azul', color: '#3f79b5' }, { name: 'branco', color: '#f2efe6' }, { name: 'verde', color: '#3f8a5a' }, { name: 'vinho', color: '#8e2f3c' }] as const;
 
+/** O que se bebe. O índice viaja na pose. `alc`: cervejas por gole; `cura`: fração da tontura que sobra depois do gole. */
+export const DRINKS = [
+  { id: 'cerveja', name: 'Cerveja', vessel: 'garrafa', sip: 0.2, alc: 0.2, cura: 1 },
+  { id: 'copo', name: 'Copo de cerveja', vessel: 'copo', sip: 0.34, alc: 0.14, cura: 1 },
+  { id: 'cafe', name: 'Café', vessel: 'xícara', sip: 0.5, alc: 0, cura: 0.35 },
+  { id: 'refri', name: 'Guaraná', vessel: 'lata', sip: 0.25, alc: 0, cura: 0.92 },
+  { id: 'agua', name: 'Água', vessel: 'garrafinha', sip: 0.25, alc: 0, cura: 0.85 },
+] as const;
+/** Traço do quadro de giz: cor (0 apaga) e pontos em 0..1023, x e y alternados. */
+export const vStroke = obj({ c: int(0, 5), p: arr(int(0, 1023), 300, 2) });
+export type Stroke = ReturnType<typeof vStroke>;
+export const MAX_STROKES = 220;
+/** Coisas do salão que todos veem na hora. `i`: qual objeto; `n`: tipo de bebida ou número da bola; `to`: lugar de quem recebe; `d`: tombou para dentro da mesa.
+ * por: apoiou (ou empurrou) na madeira; tirar: pegou de volta; cair: soltou da mão ou derrubou; bola: apanhou do chão; servir: encheu o copo de alguém; limpar: varreu a sujeira. */
+export const vFx = obj({ k: one('por', 'tirar', 'cair', 'bola', 'servir', 'limpar'), i: opt(int(0, 2 ** 31)), n: opt(int(0, 15)), to: opt(int(0, 15)), f: opt(num(0, 1)), x: opt(num(-15, 15)), y: opt(num(-1, 3)), z: opt(num(-15, 15)), vx: opt(num(-6, 6)), vz: opt(num(-6, 6)), d: opt(bool) });
+export type Fx = ReturnType<typeof vFx>;
+
 /** Pose compacta: posição do corpo, olhar e dados do taco. */
 export const vPose = obj({
   s: one(...BODY), x: num(-15, 15), y: num(-1, 3), z: num(-15, 15), yaw: num(-7, 7), pitch: num(-1.6, 1.6), crouch: num(0, 1), sp: num(0, 6),
-  aim: opt(obj({ x: num(-3, 3), z: num(-2, 2), dir: num(-7, 7), elev: num(0, 1.3), pull: num(-0.2, 0.6), ox: num(-1, 1), oy: num(-1, 1), rest: bool })), g: opt(one(...GESTURES, 'giz', 'beber', 'pegar', 'apoiar', 'talco', 'comer', 'brindar', 'churras')), l: opt(bool),
+  aim: opt(obj({ x: num(-3, 3), z: num(-2, 2), dir: num(-7, 7), elev: num(0, 1.45), pull: num(-0.2, 0.6), ox: num(-1, 1), oy: num(-1, 1), rest: bool })), g: opt(one(...GESTURES, 'giz', 'beber', 'pegar', 'apoiar', 'comer', 'brindar', 'churras', 'mexer', 'servir', 'catar')), l: opt(bool),
+  /** Ponto que a mão alcança em `mexer`: quadro, carrinho, máquina, pano ou bola no chão. */
+  r: opt(obj({ x: num(-15, 15), y: num(-1, 3), z: num(-15, 15) })),
   /** Garrafa: na mão ou apoiada na tabela, e quanto resta. */
-  b: opt(obj({ w: one('mao', 'mesa'), f: num(0, 1), x: num(-3, 3), z: num(-2, 2) })), k: opt(int(0, CHALKS.length - 1)),
+  b: opt(obj({ k: int(0, DRINKS.length - 1), f: num(0, 1) })), k: opt(int(0, CHALKS.length - 1)),
   /** Tontura da cerveja, só para o corpo balançar; `c`: o que se come é um espetinho. */
   d: opt(num(0, 1)), c: opt(bool),
   /** Churrasqueira, enviada por quem mexeu nela por último: versão, acesa, espetinhos (bits), segundos na brasa e se já virou. */
@@ -97,11 +116,15 @@ const M = {
   seat: { seat: int(-1, 3) },
   settings: { settings: vSettings },
   loadout: { powers: arr(one(...POWER_IDS), 3, 3) },
-  shot: { id: str(40, 8), rev: int(0, 1e9), turn: int(0, 3), dir: num(-7, 7), force: num(0, 1), elev: num(0, 1.3), ox: num(-0.75, 0.75), oy: num(-0.75, 0.75), call: vCall, push: opt(bool), power: opt(one(...POWER_IDS)) },
+  shot: { id: str(40, 8), rev: int(0, 1e9), turn: int(0, 3), dir: num(-7, 7), force: num(0, 1), elev: num(0, 1.45), ox: num(-0.75, 0.75), oy: num(-0.75, 0.75), call: vCall, push: opt(bool), power: opt(one(...POWER_IDS)) },
   place: { rev: int(0, 1e9), x: num(-3, 3), z: num(-2, 2) },
   power: { id: str(40, 8), rev: int(0, 1e9), power: one(...POWER_IDS) },
   decide: { rev: int(0, 1e9), opt: one<DecisionOpt>('aceitar', 'rearmar', 'recolocar8', 'jogar', 'devolver') },
   chalk: { c: opt(int(0, CHALKS.length - 1)) },
+  spill: { x: num(-3, 3), z: num(-2, 2), a: num(0, 1) },
+  wipe: { x: num(-3, 3), z: num(-2, 2) },
+  fx: { e: vFx },
+  quadro: { s: opt(vStroke) },
   pose: { p: vPose },
   chat: { text: str(200, 1) },
   quick: { i: int(0, QUICK.length - 1) },
@@ -138,6 +161,7 @@ export type ServerMsg =
   | { t: 'snap'; n: number; seq: number; time: number; keys: SnapKeys; ev: [number, SimEvent][] }
   | { t: 'rest'; n: number; final: BallPos[] }
   | { t: 'pose'; seat: number; p: Pose } | { t: 'chat'; seat: number; name: string; text: string; quick?: boolean }
+  | { t: 'fx'; seat: number; e: Fx } | { t: 'quadro'; s: Stroke[]; all?: boolean }
   | { t: 'best'; best: ShotRecord | null }
   | { t: 'err'; code: string; msg: string } | { t: 'ack'; id: string } | { t: 'pong'; at: number; now: number };
 
@@ -157,7 +181,7 @@ export function layoutError(table: 'pool9' | 'snooker12', bs: BallPos[]): string
 const w = num(-2500, 2500);
 const vReplay = obj({
   v: one(1), kind: one('sinucakrsk-replay'),
-  shot: obj({ table: one('pool9', 'snooker12'), mode: one(...MODES), before: vBalls, final: vBalls, strike: obj({ vx: num(-14, 14), vz: num(-14, 14), wx: w, wy: w, wz: w, miss: bool }), mods: obj({ brake: opt(arr(int(1, 15), 15)), rubber: opt(bool) }), dir: num(-7, 7), elev: num(0, 1.3), seat: int(0, 3), by: str(18), score: num(0, 1000), label: str(120) }),
+  shot: obj({ table: one('pool9', 'snooker12'), mode: one(...MODES), before: vBalls, final: vBalls, strike: obj({ vx: num(-14, 14), vy: opt(num(0, 14)), vz: num(-14, 14), wx: w, wy: w, wz: w, miss: bool }), mods: obj({ brake: opt(arr(int(1, 15), 15)), rubber: opt(bool), wet: opt(arr(obj({ x: num(-3, 3), z: num(-2, 2), r: num(0, 0.4), d: num(0, 99) }), 8)) }), dir: num(-7, 7), elev: num(0, 1.45), seat: int(0, 3), by: str(18), score: num(0, 1000), label: str(120) }),
 });
 export function parseReplay(text: string): { file?: ReplayFile; err?: string } {
   if (text.length > MAX_REPLAY) return { err: 'Arquivo grande demais.' };

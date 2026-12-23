@@ -44,6 +44,7 @@ test('dois jogadores e um espectador que entra durante o golpe', async ({ browse
   for (const p of [A, B, C.p]) { const s = await st(p); for (const [n, x, z] of s.shown) { const b = s.m.g.balls.find((q: Sk) => q.n === n); if (b?.on) expect(Math.hypot(b.x - x, b.z - z)).toBeLessThan(1e-3); } }
   // reconexão: B cai e volta ao mesmo lugar com o mesmo estado
   await run(B, `__sk.net.drop()`); await expect.poll(async () => (await st(B)).net.state, { timeout: 30000 }).toBe('online'); await until(B, (s) => s.m.g.shotNo === 1, 'estado restaurado'); expect((await st(B)).me).toBe(1 - t); console.log('ping', (await st(B)).net, 'desempenho de C', (await st(C.p)).stats);
+  await run(A, `(()=>{const a=__sk.app;a.player.stopAct();a.self.beer={k:0,f:1};const s=a.world.copa.spot(0,.8);a.world.copa.put(0,1,s.x,s.z);a.lousa.open();a.session.draw({c:1,p:[10,10,500,500]});a.walk()})()`); await run(B, `__sk.app.player.stopAct();__sk.app.self.beer=null`); await expect.poll(() => run(B, `[__sk.app.world.copa.items.size,__sk.app.world.moveis.quadro.strokes.length]`), { message: 'garrafa e quadro chegam a B' }).toEqual([1, 1]);
   for (const o of [...all, C]) { expect(o.errs).toEqual([]); await o.c.close(); }
 });
 
@@ -88,11 +89,11 @@ test('o caminho do bot nunca atravessa a mesa', async ({ page }) => {
 test('cerveja: pegar, beber e apoiar na tabela antes de mirar; giz branco na sola', async ({ page }) => {
   await noLock(page); await page.goto('/?diag=1&gfx=diag'); await page.waitForFunction(() => (window as Sk).__sk && !document.getElementById('load')); await run(page, `__sk.app.startSolo('treino')`); await page.mouse.click(480, 300); await until(page, (s) => s.mode === 'jogo', 'treino aberto');
   const beer = () => page.evaluate(() => (window as Sk).__sk.app.self.beer), idle = () => expect.poll(() => page.evaluate(() => !(window as Sk).__sk.app.player.act), { message: 'terminou a animação' }).toBe(true);
-  await run(page, `(()=>{const a=__sk.app,p=a.player,F=a.world.room.fridge;p.pos.set(F.stand.x,0,F.stand.z);p.yaw=F.yaw+Math.PI;p.pitch=-.1})()`); await expect(page.getByText('Pegar uma cerveja')).toBeVisible(); await page.keyboard.press('e'); await expect.poll(async () => (await beer())?.w).toBe('mao'); await idle();
+  await run(page, `(()=>{const a=__sk.app,p=a.player,F=a.world.room.fridge;p.pos.set(F.stand.x,0,F.stand.z);p.yaw=F.yaw+Math.PI;p.pitch=-.1})()`); await expect(page.getByText('Pegar uma cerveja')).toBeVisible(); await page.keyboard.press('e'); await expect.poll(async () => (await beer())?.k).toBe(0); await idle();
   await page.keyboard.press('h'); await expect.poll(async () => (await beer()).f).toBeLessThan(0.9); await idle();
   await run(page, `(()=>{const a=__sk.app,p=a.player,S=a.world.spec;p.pos.set(-.6,0,S.width/2+S.railWidth+.35);p.yaw=Math.PI;p.pitch=-.4})()`);
-  await page.mouse.click(480, 300, { button: 'right' }); await expect(page.getByText('Apoie a garrafa na tabela para jogar')).toBeVisible(); expect((await st(page)).body).toBe('livre');
-  await expect(page.locator('#prompt')).toContainText('Apoiar a garrafa na tabela'); await page.keyboard.press('e'); await expect.poll(async () => (await beer()).w).toBe('mesa'); await idle();
+  await page.mouse.click(480, 300, { button: 'right' }); await expect(page.getByText('Apoie a bebida na tabela para jogar')).toBeVisible(); expect((await st(page)).body).toBe('livre');
+  await expect(page.locator('#prompt')).toContainText('Apoiar a garrafa na tabela'); await page.keyboard.press('e'); await expect.poll(() => page.evaluate(() => { const a = (window as Sk).__sk.app; return [a.self.beer, a.world.copa.items.size]; })).toEqual([null, 1]); await idle();
   await page.keyboard.press('j'); await page.keyboard.press('g'); await expect.poll(async () => (await st(page)).m.chalkC[0]).toBe(1); await idle();
   await page.mouse.click(480, 300, { button: 'right' }); await until(page, (s) => s.body === 'mirando', 'mira com a garrafa apoiada');
 });
@@ -108,25 +109,25 @@ test('Parts Seals e Zumm: montam nas duas mesas, com lugares e geladeira alcanç
   expect(r.map((q) => q.nome)).toEqual(['Parts Seals', 'Parts Seals', 'Zumm', 'Zumm']); for (const q of r) { expect(q.livre).toBe(true); expect(q.petisco).toBe(true); expect(q.bancos).toBeGreaterThanOrEqual(q.nome === 'Zumm' ? 5 : 2); } expect(errs).toEqual([]);
 });
 
-test('Parts Seals: acender, assar, virar e comer; petisco e talco', async ({ page }) => {
+test('Parts Seals: acender, assar, virar e comer; petisco', async ({ page }) => {
   const errs: string[] = []; page.on('pageerror', (e) => errs.push(String(e))); await noLock(page); await page.goto('/?diag=1&gfx=diag'); await page.waitForFunction(() => (window as Sk).__sk && !document.getElementById('load'));
   const r = await page.evaluate(() => {
     const k = (window as Sk).__sk, a = k.app; k.freeze(true); a.world.load(3, a.world.tableId); a.startSolo('treino'); k.step(0.3, false); const R = a.world.room, p = a.player, seen: Sk[] = [];
     const use = (t: Sk, s: Sk) => { p.pos.set(s.x, 0, s.z); p.vel.set(0, 0, 0); p.yaw = Math.atan2(t.x - s.x, t.z - s.z); p.pitch = Math.atan2(t.y - 1.6, Math.hypot(t.x - s.x, t.z - s.z)); k.step(0.5, false); const n = a.near(); seen.push(n?.t ?? null); n?.f(); };
-    a.self.alc = 4; a.self.talc = 0.1; use(R.grill.pos, R.grill.stand); k.step(3, false); use(R.grill.pos, R.grill.stand); k.step(20, false); use(R.grill.pos, R.grill.stand); k.step(24, false); const antes = a.self.alc; use(R.grill.pos, R.grill.stand); k.step(6, false); const espeto = antes - a.self.alc;
-    const meio = a.self.alc; use(R.snack.pos, R.snack.stand); k.step(4, false); const petisco = meio - a.self.alc; a.party.talc(); k.step(4, false); return { seen, espeto, petisco, talc: a.self.talc, carne: R.grill.meat.filter(Boolean).length, livre: !p.act, lisas: a.world.room.smooth };
+    a.self.alc = 4; use(R.grill.pos, R.grill.stand); k.step(3, false); use(R.grill.pos, R.grill.stand); k.step(20, false); use(R.grill.pos, R.grill.stand); k.step(24, false); const antes = a.self.alc; use(R.grill.pos, R.grill.stand); k.step(6, false); const espeto = antes - a.self.alc;
+    const meio = a.self.alc; use(R.snack.pos, R.snack.stand); k.step(4, false); const petisco = meio - a.self.alc; return { seen, espeto, petisco, carne: R.grill.meat.filter(Boolean).length, livre: !p.act, lisas: a.world.room.smooth };
   });
-  expect(r.seen).toEqual(['Acender a churrasqueira', 'Pôr espetinhos na brasa', 'Virar os espetinhos', 'Pegar um espetinho', 'Comer um petisco']); expect(r.espeto).toBeGreaterThan(0.9); expect(r.petisco).toBeGreaterThan(0.45); expect(r).toMatchObject({ talc: 1, carne: 3, livre: true, lisas: true }); expect(errs).toEqual([]);
+  expect(r.seen).toEqual(['Acender a churrasqueira', 'Pôr espetinhos na brasa', 'Virar os espetinhos', 'Pegar um espetinho', 'Comer um petisco']); expect(r.espeto).toBeGreaterThan(0.9); expect(r.petisco).toBeGreaterThan(0.45); expect(r).toMatchObject({ carne: 3, livre: true, lisas: true }); expect(errs).toEqual([]);
 });
 
-test('cerveja demais balança a mira, talco e petisco ajudam, e o ajuste desliga', async ({ page }) => {
+test('cerveja demais balança a mira, e o ajuste desliga', async ({ page }) => {
   await noLock(page); await page.goto('/?diag=1&gfx=diag'); await page.waitForFunction(() => (window as Sk).__sk && !document.getElementById('load'));
   const r = await page.evaluate(() => {
     const k = (window as Sk).__sk, a = k.app; k.freeze(true); a.startSolo('treino'); k.step(0.3, false); a.player.toggleAim(); k.step(2, false);
-    const swing = (alc: number, talc: number) => { let lo = 9, hi = -9; a.self.alc = alc; a.self.talc = talc; k.step(0.1, false); for (let i = 0; i < 80; i++) { a.self.alc = alc; k.step(0.1, false); lo = Math.min(lo, a.player.aim.dir); hi = Math.max(hi, a.player.aim.dir); } return hi - lo; };
-    return { body: a.player.state, uma: swing(1, 1), cinco: swing(5, 0.1), talco: swing(5, 1) };
+    const swing = (alc: number) => { let lo = 9, hi = -9; a.self.alc = alc; k.step(0.1, false); for (let i = 0; i < 80; i++) { a.self.alc = alc; k.step(0.1, false); lo = Math.min(lo, a.player.aim.dir); hi = Math.max(hi, a.player.aim.dir); } return hi - lo; };
+    return { body: a.player.state, uma: swing(1), cinco: swing(5) };
   });
-  expect(r.body).toBe('mirando'); expect(r.uma).toBeLessThan(1e-6); expect(r.cinco).toBeGreaterThan(0.01); expect(r.cinco).toBeLessThan(0.05); expect(r.talco).toBeLessThan(r.cinco * 0.85);
+  expect(r.body).toBe('mirando'); expect(r.uma).toBeLessThan(1e-6); expect(r.cinco).toBeGreaterThan(0.006); expect(r.cinco).toBeLessThan(0.05);
   await run(page, `__sk.app.sc.settings()`); await page.getByLabel('Cerveja demais faz a mira balançar').uncheck(); expect(await page.evaluate(() => { const k = (window as Sk).__sk; k.app.self.alc = 5; k.step(0.2, false); return k.app.player.drunk; })).toBe(0);
   await page.getByRole('tab', { name: 'Imagem' }).click(); await page.locator('select').filter({ hasText: 'Todas lisas' }).selectOption({ label: 'Todas lisas, à brasileira' }); expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sinucakrsk')!).set)).toMatchObject({ balls: 'lisas', tipsy: false }); expect((await st(page)).m.g.balls.length).toBe(16);
 });
@@ -136,12 +137,61 @@ test('bot com cerveja: busca na geladeira sem atravessar nada e brinda, nos cinc
   const r = await page.evaluate(() => {
     const k = (window as Sk).__sk, a = k.app, out: Sk[] = []; k.freeze(true);
     for (let id = 0; id < 5; id++) {
-      a.sc.cfg.room = id; for (let i = 0; i < 40; i++) { a.startLocal(true); if (a.session.myTurn) break; } a.sc.close(); k.step(0.2, false); const b = a.world.actors.get(1), bx = a.world.room.boxes; a.player.pos.set(-0.3, 0, 2.4); b.beer = { w: 'mao', f: 0, x: 0, z: 0 }; let dentro = 0, pegou = false;
-      for (let t = 0; t < 400 && !pegou; t++) { k.step(0.05, false); const q = b.inp.pos; if (bx.some((c: Sk) => q.x > c.x0 + 0.03 && q.x < c.x1 - 0.03 && q.z > c.z0 + 0.03 && q.z < c.z1 - 0.03)) dentro++; pegou = b.beer.f === 1; }
-      k.step(6, false); a.self.beer = { w: 'mao', f: 1, x: 0, z: 0 }; const q = b.inp.pos, y = b.inp.yaw + 1.2; a.player.pos.set(q.x + Math.sin(y), 0, q.z + Math.cos(y)); a.player.yaw = y + Math.PI; a.player.pitch = -0.05; k.step(0.2, false); const n = a.near(); n?.f(); k.step(0.8, false); const d = a.self.av.bottlePos.distanceTo(b.av.bottlePos); out.push({ id, dentro, pegou, brinde: !!n?.t.startsWith('Brindar'), perto: d < 0.2, bot: b.inp.gesture });
+      a.sc.cfg.room = id; for (let i = 0; i < 40; i++) { a.startLocal(true); if (a.session.myTurn) break; } a.sc.close(); k.step(0.2, false); const b = a.world.actors.get(1), bx = a.world.room.boxes; a.player.pos.set(-0.3, 0, 2.4); b.beer = { k: 0, f: 0 }; let dentro = 0, pegou = false;
+      for (let t = 0; t < 400 && !pegou; t++) { k.step(0.05, false); const q = b.inp.pos; if (bx.some((c: Sk) => q.x > c.x0 + 0.03 && q.x < c.x1 - 0.03 && q.z > c.z0 + 0.03 && q.z < c.z1 - 0.03)) dentro++; pegou = b.beer?.f === 1; }
+      k.step(6, false); b.beer = { k: 0, f: 0.8 }; a.bot.next = 99; a.self.beer = { k: 0, f: 1 }; const q = b.inp.pos, y = b.inp.yaw + 1.2; a.player.pos.set(q.x + Math.sin(y), 0, q.z + Math.cos(y)); a.player.yaw = y + Math.PI; a.player.pitch = -0.05; k.step(0.2, false); const n = a.near(); n?.f(); k.step(0.8, false); const d = a.self.av.bottlePos.distanceTo(b.av.bottlePos); out.push({ id, dentro, pegou, brinde: !!n?.t.startsWith('Brindar'), perto: d < 0.2, bot: b.inp.gesture });
     } return out;
   });
   expect(r).toEqual([0, 1, 2, 3, 4].map((id) => ({ id, dentro: 0, pegou: true, brinde: true, perto: true, bot: 'brindar' })));
+});
+
+/** Abre o treino com o relógio parado: cada teste anda o tempo que quiser. */
+const solo = async (page: Page, room = 3) => { const errs: string[] = []; page.on('pageerror', (e) => errs.push(String(e))); await noLock(page); await page.goto('/?diag=1&gfx=diag'); await page.waitForFunction(() => (window as Sk).__sk && !document.getElementById('load')); await page.evaluate((r) => { const k = (window as Sk).__sk, a = k.app; k.freeze(true); a.world.load(r, a.world.tableId); a.startSolo('treino'); a.sc.close(); k.step(0.3, false); }, room); return errs; };
+
+test('garrafas sem limite na tabela; o taco derruba, molha o pano e o pano seca', async ({ page }) => {
+  const errs = await solo(page);
+  const r = await page.evaluate(() => {
+    const k = (window as Sk).__sk, a = k.app, C = a.world.copa, p = a.player; for (let i = 0; i < 60; i++) { const s = C.spot(-1.3, 0.2); C.put(i % 5, 1, s.x, s.z); } const l = [...C.items.values()] as Sk[], postas = l.length, perto = l.some((q, i) => l.some((o, j) => j > i && Math.hypot(q.x - o.x, q.z - o.z) < 0.07));
+    p.pos.set(-2, 0, 0.3); p.toggleAim(); p.aim.dir = 0; k.step(1.2, false); const parado = C.items.size, sorte = Math.random; Math.random = () => 0.3; for (let i = 0; i < 24; i++) { p.aim.dir += 0.02; k.step(0.05, false); } Math.random = sorte; k.step(4, false); const caiu = parado - C.items.size, wet = a.session.m.wet.length, sujou = C.mess.length;
+    const w = a.session.m.wet[0]; if (w) a.session.wipe(w.x, w.z); return { postas, perto, parado, caiu, wet, sujou, seco: a.session.m.wet.length };
+  });
+  expect(r).toMatchObject({ postas: 60, perto: false, parado: 60 }); expect(r.caiu).toBeGreaterThan(0); expect(r.wet).toBeGreaterThan(0); expect(r.sujou).toBeGreaterThan(0); expect(r.seco).toBe(r.wet - 1); expect(errs).toEqual([]);
+});
+
+test('carrinho: café corta a tontura; copo solto quebra e dá para limpar', async ({ page }) => {
+  const errs = await solo(page);
+  const r = await page.evaluate(() => {
+    const k = (window as Sk).__sk, a = k.app, p = a.player, B = a.world.moveis.bar, C = a.world.copa, out: Sk = {}; const ir = () => { p.pos.copy(B.stand); p.yaw = B.yaw + Math.PI; p.pitch = -0.6; k.step(0.4, false); }; const usar = (t: string) => { const o = a.options().find((q: Sk) => q.t === t); o?.f(); k.step(1.6, false); return !!o; };
+    ir(); a.self.alc = 4; out.cafe = usar('Tomar um café'); for (let i = 0; i < 2; i++) { a.beer.drink(); k.step(3.4, false); } out.alc = a.self.alc; ir(); out.volta = usar('Deixar a xícara no carrinho'); ir(); out.copo = usar('Encher um copo de cerveja'); out.mao = a.self.beer?.k; p.pos.set(-2.4, 0, 2.2); k.step(0.3, false); a.key('soltar'); out.vazia = a.self.beer; k.step(2, false); out.cacos = C.mess.length;
+    const m = C.mess[0].p; p.pos.set(m.x + 0.5, 0, m.z); p.yaw = -Math.PI / 2; p.pitch = -1.2; k.step(0.4, false); out.limpa = usar('Limpar a sujeira'); k.step(1, false); out.resta = C.mess.length; return out;
+  });
+  expect(r).toEqual({ cafe: true, alc: 0, volta: true, copo: true, mao: 1, vazia: null, cacos: 2, limpa: true, resta: 0 }); expect(errs).toEqual([]);
+});
+
+test('taco em pé pela tecla; branca fora da mesa rola no chão e volta pela mão', async ({ page }) => {
+  const errs = await solo(page); await page.evaluate(() => { const k = (window as Sk).__sk; k.app.player.toggleAim(); k.step(1, false); });
+  const elev = () => page.evaluate(() => { const k = (window as Sk).__sk; k.step(0.1, false); return k.app.player.aim.elev; }); await page.keyboard.press('c'); expect(await elev()).toBeCloseTo(0.62, 2); await page.keyboard.press('c'); expect(await elev()).toBeCloseTo(1.22, 2); await page.keyboard.press('c'); expect(await elev()).toBeLessThan(0.1);
+  const r = await page.evaluate(() => {
+    const k = (window as Sk).__sk, a = k.app, p = a.player, C = a.world.copa, bs = [{ n: 0, x: -0.9, z: 0, on: true }, { n: 3, x: 0.9, z: 0.4, on: true }]; p.leave(); a.session.setBalls(bs); k.step(0.2, false); k.shoot({ dir: 0, force: 1, elev: 0.6 }); k.step(12, false); p.leave(); const b = C.balls.get(0), chao = b?.p.y, barrou = a.canAim();
+    p.pos.set(b.p.x - 0.55, 0, b.p.z); p.yaw = Math.PI / 2; p.pitch = -1.2; k.step(0.4, false); const n = a.near(); n?.f(); k.step(2, false); return { chao, barrou, t: n?.t, resta: C.balls.size, livre: a.canAim() };
+  });
+  expect(r.chao).toBeLessThan(0.05); expect(r.barrou).toContain('A branca está no chão'); expect(r).toMatchObject({ t: 'Pegar a branca do chão', resta: 0, livre: null }); expect(errs).toEqual([]);
+});
+
+test('quadro e máquina de pelúcias existem e funcionam nos cinco salões', async ({ page }) => {
+  const errs = await solo(page);
+  const r = await page.evaluate(() => {
+    const k = (window as Sk).__sk, a = k.app, p = a.player, out: Sk[] = [];
+    for (let id = 0; id < 5; id++) {
+      a.world.load(id, a.world.tableId); a.startSolo('treino'); a.sc.close(); k.step(0.2, false); const M = a.world.moveis, livre = (s: Sk) => !a.world.room.boxes.some((b: Sk) => s.x > b.x0 && s.x < b.x1 && s.z > b.z0 && s.z < b.z1), ir = (m: Sk) => { p.pos.set(m.stand.x, 0, m.stand.z); p.yaw = m.yaw + Math.PI; p.pitch = -0.3; k.step(0.4, false); return Math.hypot(p.pos.x - m.stand.x, p.pos.z - m.stand.z) < 0.25; };
+      const q = ir(M.quadro), tq = a.near()?.t, g = ir(M.garra), tg = a.near()?.t, c = ir(M.bar), tc = a.options().length; ir(M.garra); a.near().f(); a.garra.luck = () => 0; const u = M.garra.pets[1], n = M.garra.pets.length; M.garra.x = u.x; M.garra.z = u.z; a.garra.press(); k.step(9, false); const ganhou = n - M.garra.pets.length; a.walk(); k.step(0.2, false);
+      out.push({ id, chega: q && g && c && [M.quadro, M.garra, M.bar].every((m) => livre(m.stand)), tq, tg, tc, ganhou, solto: !p.freeCam });
+    } return out;
+  });
+  expect(r).toEqual([0, 1, 2, 3, 4].map((id) => ({ id, chega: true, tq: 'Escrever no quadro', tg: 'Jogar na máquina de pelúcias', tc: 3, ganhou: 1, solto: true })));
+  await page.evaluate(() => { const k = (window as Sk).__sk, a = k.app; a.world.load(3, a.world.tableId); a.startSolo('treino'); a.sc.close(); k.step(0.2, false); a.lousa.open(); k.step(1.5, false); });
+  const v = page.viewportSize()!; await page.mouse.move(v.width * 0.4, v.height * 0.4); await page.mouse.down(); await page.mouse.move(v.width * 0.6, v.height * 0.5, { steps: 6 }); await page.mouse.up(); expect(await page.evaluate(() => (window as Sk).__sk.app.world.moveis.quadro.strokes.length)).toBe(1);
+  expect(await page.evaluate(() => { const a = (window as Sk).__sk.app; a.world.load(0, a.world.tableId); a.lousa.sync(); const o = a.world.moveis.quadro.strokes.length; a.world.load(3, a.world.tableId); a.lousa.sync(); return [o, a.world.moveis.quadro.strokes.length]; })).toEqual([0, 1]); expect(errs).toEqual([]);
 });
 
 test('online: brinde, dança e churrasqueira chegam ao outro, e a quem entra depois', async ({ browser }) => {
@@ -150,7 +200,7 @@ test('online: brinde, dança e churrasqueira chegam ao outro, e a quem entra dep
   await run(A, `(()=>{const a=__sk.app;a.world.room.grill.apply(0);a.world.room.grill.apply(1);a.party.ver=a.party.mine=1})()`); const lit = (p: Page) => p.evaluate(() => { const g = (window as Sk).__sk.app.world.room.grill; return !!g && g.lit && g.meat.every(Boolean); }); await expect.poll(() => lit(B), { message: 'B vê a brasa' }).toBe(true);
   const C = await open(browser, 'C', path); await until(C.p, (s) => s.me >= 4, 'C é espectador'); await run(C.p, `__sk.app.world.load(3,__sk.app.world.tableId)`); await expect.poll(() => lit(C.p), { message: 'C, que chegou depois, também' }).toBe(true);
   await run(A, `__sk.app.gesture('samba')`); await expect.poll(() => run(B, `__sk.app.world.actors.get(0).inp.gesture`)).toBe('samba'); await run(A, `__sk.app.player.gesture=undefined`);
-  const beer = `{w:'mao',f:1,x:0,z:0}`; await run(A, `(()=>{const a=__sk.app;a.self.beer=${beer};a.player.pos.set(-.55,0,2.6);a.player.yaw=Math.PI/2;a.player.pitch=-.05})()`); await run(B, `(()=>{const a=__sk.app;a.self.beer=${beer};a.player.pos.set(.55,0,2.6);a.player.yaw=-Math.PI/2;a.player.pitch=-.05})()`);
+  const beer = `{k:0,f:1}`; await run(A, `(()=>{const a=__sk.app;a.self.beer=${beer};a.player.pos.set(-.55,0,2.6);a.player.yaw=Math.PI/2;a.player.pitch=-.05})()`); await run(B, `(()=>{const a=__sk.app;a.self.beer=${beer};a.player.pos.set(.55,0,2.6);a.player.yaw=-Math.PI/2;a.player.pitch=-.05})()`);
   await expect.poll(() => run(A, `__sk.app.near()?.t??''`), { message: 'oferece o brinde' }).toMatch(/^Brindar com/); await run(A, `__sk.app.near().f()`); await expect.poll(() => run(B, `__sk.app.self.alc`), { message: 'B acompanhou e bebeu', timeout: 30000 }).toBeGreaterThan(0.1);
   for (const o of [...all, C]) { expect(o.errs).toEqual([]); await o.c.close(); }
 });

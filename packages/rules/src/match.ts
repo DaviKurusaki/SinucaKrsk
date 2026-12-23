@@ -1,9 +1,9 @@
-import { MAX_CUE_SPEED, MAX_ELEV, TABLES, isFree, minElevation, simulate, strike, type BallPos, type CueInput, type CueLimits, type Mods, type SimEvent, type Timeline } from '@krsk/physics';
+import { MAX_CUE_SPEED, STEEP_ELEV, TABLES, isFree, minElevation, simulate, strike, type BallPos, type CueInput, type CueLimits, type Mods, type SimEvent, type Timeline, type Wet } from '@krsk/physics';
 import { MODULES, createGame, decide, endTurnArcade, partnerNext, setTeam, teamGroup, timeoutFoul, usePower, win, type GameOpts } from './games.ts';
 import { POWERS, factsOf, teamOf, type DecisionOpt, type GameState, type Intent, type Mode, type PowerId, type Ruling, type ShotRecord } from './types.ts';
 
 export interface MatchSettings { mode: Mode; bestOf: 1 | 3 | 5; callAll: boolean; shotClock: number; assist: boolean; timeLimit?: number }
-export interface MatchPublic { g: GameState; rev: number; wins: [number, number]; rackNo: number; bestOf: number; over: boolean; winner: number | null; chalk: number[]; /** Cor do giz na sola de cada um. */ chalkC: number[]; callAll: boolean; assist: boolean; shotClock: number }
+export interface MatchPublic { g: GameState; rev: number; wins: [number, number]; rackNo: number; bestOf: number; over: boolean; winner: number | null; chalk: number[]; /** Cor do giz na sola de cada um. */ chalkC: number[]; /** Cerveja derramada no pano. */ wet: Wet[]; callAll: boolean; assist: boolean; shotClock: number }
 export interface Accepted { timeline: Timeline; before: BallPos[]; rec: ShotRecord; intent: Intent; elev: number }
 
 /** Com giz na sola o taco não espana em nenhum ponto que o jogador alcança. Seco, espana assim que sai do centro. */
@@ -24,9 +24,14 @@ export const bihOk = (g: GameState, x: number, z: number) => {
   return true;
 };
 
+/** Quantas poças cabem no pano e quantas tacadas uma demora para secar. */
+export const MAX_WET = 4, WET_SHOTS = 8;
+/** O que muda a física desta tacada: poderes e pano molhado. Igual no servidor, na partida local e na prévia. */
+export const modsOf = (pw: PowerId | null, legal: () => number[], wet: Wet[] = []): Mods => ({ ...(pw === 'freio' && { brake: legal() }), ...(pw === 'borracha' && { rubber: true }), ...(wet.length && { wet: wet.map((q) => ({ ...q })) }) });
+
 export class Match {
   g: GameState; rev = 1; wins: [number, number] = [0, 0]; rackNo = 1; over = false; winner: number | null = null;
-  chalk: number[]; chalkC = [0, 0, 0, 0]; best: ShotRecord | null = null; simulating = false; last: ShotRecord | null = null;
+  chalk: number[]; chalkC = [0, 0, 0, 0]; wet: Wet[] = []; best: ShotRecord | null = null; simulating = false; last: ShotRecord | null = null;
   settings: MatchSettings; seed: number; names: string[]; powers?: PowerId[][];
   private firstBreaker: number;
   constructor(settings: MatchSettings, seed: number, names: string[], powers?: PowerId[][], extra: Partial<GameOpts> = {}) {
@@ -36,7 +41,7 @@ export class Match {
     this.chalk = Array(4).fill(1);
   }
   get mod() { return MODULES[this.settings.mode]; }
-  pub(): MatchPublic { return { g: this.g, rev: this.rev, wins: this.wins, rackNo: this.rackNo, bestOf: this.settings.bestOf, over: this.over, winner: this.winner, chalk: this.chalk, chalkC: this.chalkC, callAll: this.settings.callAll, assist: this.settings.assist, shotClock: this.settings.shotClock }; }
+  pub(): MatchPublic { return { g: this.g, rev: this.rev, wins: this.wins, rackNo: this.rackNo, bestOf: this.settings.bestOf, over: this.over, winner: this.winner, chalk: this.chalk, chalkC: this.chalkC, wet: this.wet, callAll: this.settings.callAll, assist: this.settings.assist, shotClock: this.settings.shotClock }; }
 
   private guard(seat: number, phase: 'aim' | 'decision') {
     if (this.over || this.g.phase === 'over') return 'A partida acabou.';
@@ -53,6 +58,23 @@ export class Match {
     return null;
   }
   doChalk(seat: number, color = this.chalkC[seat]) { this.chalk[seat] = 1; this.chalkC[seat] = color; }
+  /** Derramou bebida no pano. A mancha freia as bolas e seca depois de algumas tacadas. */
+  spill(x: number, z: number, amount: number): string | null {
+    const T = TABLES[this.g.table];
+    if (this.over || this.simulating) return 'Espere as bolas pararem.';
+    if (Math.abs(x) > T.length / 2 || Math.abs(z) > T.width / 2) return 'Isso não é o pano.';
+    if (this.wet.length >= MAX_WET) this.wet.shift();
+    this.wet.push({ x, z, r: 0.07 + 0.09 * Math.sqrt(Math.min(1, Math.max(0, amount))), d: WET_SHOTS }); this.rev++;
+    return null;
+  }
+  /** Passa um pano seco na poça mais próxima do ponto. */
+  wipe(x: number, z: number): string | null {
+    if (this.simulating) return 'Espere as bolas pararem.';
+    const i = this.wet.reduce((b, q, k) => { const d = Math.hypot(q.x - x, q.z - z); return d < q.r + 0.1 && (b < 0 || d < Math.hypot(this.wet[b].x - x, this.wet[b].z - z)) ? k : b; }, -1);
+    if (i < 0) return 'O pano está seco.';
+    this.wet.splice(i, 1); this.rev++;
+    return null;
+  }
   power(seat: number, id: PowerId): string | null {
     const e = this.guard(seat, 'aim');
     if (e) return e;
@@ -84,15 +106,15 @@ export class Match {
       if (typeof i.call === 'object' && !g.balls.some((b) => b.on && b.n === (i.call as { ball: number }).ball && b.n > 0)) return { err: 'A bola anunciada não está na mesa.' };
     }
     const min = minElevation(T, g.balls, i.dir, i.oy);
-    if (min > MAX_ELEV) return { err: 'O taco não tem espaço nessa direção.' };
+    if (min > STEEP_ELEV) return { err: 'O taco não tem espaço nessa direção.' };
     if (i.power) {
       if (POWERS[i.power].immediate) return { err: 'Esse poder é ativado antes da tacada.' };
       const r = usePower(g, seat, i.power);
       if (r) return { err: r };
     }
-    const elev = Math.min(MAX_ELEV, Math.max(min, i.elev)), pw = i.power ?? null;
+    const elev = Math.min(STEEP_ELEV, Math.max(min, i.elev)), pw = i.power ?? null;
     const cs = cueSetup(i, elev, this.chalk[seat], pw), s = strike(T, cs.input, cs.lim);
-    const mods: Mods = { ...(pw === 'freio' && { brake: this.mod.legal(g, i.call) }), ...(pw === 'borracha' && { rubber: true }) }, before = g.balls.map((b) => ({ ...b }));
+    const mods = modsOf(pw, () => this.mod.legal(g, i.call), this.wet), before = g.balls.map((b) => ({ ...b }));
     const timeline = simulate(T, before, s, { mods });
     this.simulating = true; this.rev++;
     if (pw !== 'giz') this.chalk[seat] = chalkAfter(this.chalk[seat], Math.hypot(i.ox, i.oy));
@@ -105,7 +127,7 @@ export class Match {
   settle(): Ruling {
     const p = this.pending!, g = this.g, seat = g.turn, team = teamOf(seat), f = factsOf(p.timeline.events);
     for (const b of p.timeline.final) { const q = g.balls.find((k) => k.n === b.n)!; if (b.on) { q.x = b.x; q.z = b.z; } }
-    g.bih = null; g.shotNo++;
+    g.bih = null; g.shotNo++; this.wet = this.wet.map((q) => ({ ...q, d: q.d - 1 })).filter((q) => q.d > 0);
     if (g.seats === 4) g.partner[team] = 1 - g.partner[team];
     const r = this.mod.resolve(g, f, p.intent, { callAll: this.settings.callAll });
     g.run = r.keeps ? g.run + 1 : 0;

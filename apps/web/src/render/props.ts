@@ -110,23 +110,13 @@ export const BOTTLE = { h: 0.228, r: 0.0305, grip: 0.075 };
 const PROFILE: [number, number][] = [[0, 0], [0.028, 0], [0.0305, 0.006], [0.0305, 0.125], [0.027, 0.146], [0.0165, 0.168], [0.0128, 0.19], [0.0122, 0.215], [0.0142, 0.217], [0.0142, 0.226], [0.0112, 0.228]];
 export const bottleGeo = (seg = 20) => new THREE.LatheGeometry(PROFILE.map((q) => new THREE.Vector2(...q)), seg);
 export const beerLabel = () => tex(canvas(512, 128, (c) => { c.fillStyle = '#efe3c2'; c.fillRect(0, 0, 512, 128); c.fillStyle = '#a3231d'; c.fillRect(0, 0, 512, 16); c.fillRect(0, 112, 512, 16); c.textAlign = 'center'; c.textBaseline = 'middle'; for (const x of [128, 384]) { c.fillStyle = '#a3231d'; c.font = '50px Bevan, serif'; c.fillText('KRSK', x, 56); c.fillStyle = '#2a1a10'; c.font = '600 20px "Barlow Semi Condensed"'; c.fillText('CERVEJA DA CASA', x, 94); } }), [1, 1]);
-export function makeBottle() {
-  const g = new THREE.Group(), beer = new THREE.Mesh(new THREE.LatheGeometry([[0, 0.004], [0.0285, 0.004], [0.0285, 0.124], [0.025, 0.146], [0.015, 0.168], [0.0112, 0.19], [0, 0.19]].map((q) => new THREE.Vector2(...q)), 18), std({ color: '#c9780f', roughness: 0.25, emissive: '#5a2c00', emissiveIntensity: 0.35 })), top = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
-  (beer.material as THREE.MeshStandardMaterial).clippingPlanes = [top]; (beer.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
-  const glass = new THREE.Mesh(bottleGeo(24), new THREE.MeshStandardMaterial({ color: '#4a2207', roughness: 0.08, transparent: true, opacity: 0.62, side: THREE.DoubleSide, envMapIntensity: 1.6, depthWrite: false })), lab = new THREE.Mesh(new THREE.CylinderGeometry(0.0309, 0.0309, 0.062, 24, 1, true).translate(0, 0.072, 0), std({ map: beerLabel(), roughness: 0.8 }));
-  glass.castShadow = true; glass.renderOrder = 2; g.add(beer, glass, lab);
-  /** O nível da cerveja fica na horizontal mesmo com a garrafa inclinada. */
-  g.userData.level = (fill: number) => { beer.visible = fill > 0.01; if (!beer.visible) return; const up = new THREE.Vector3(0, 1, 0).applyQuaternion(g.quaternion), mid = new THREE.Vector3(0, 0.004 + fill * 0.165, 0).applyQuaternion(g.quaternion).add(g.position); void up; top.constant = mid.y; };
-  return g;
-}
 
-/** O que vai à mão além da garrafa: coxinha, espetinho e o pote de talco. Origem na pegada, eixo do objeto em +y. */
-export type Prop = 'petisco' | 'espeto' | 'talco';
+/** O que vai à mão além da garrafa: coxinha e espetinho. Origem na pegada, eixo do objeto em +y. */
+export type Prop = 'petisco' | 'espeto';
 export function makeFood() {
-  const g = new THREE.Group(), gold = std({ color: '#c07a2c', roughness: 0.8 }), wood_ = std({ color: '#c9a36a', roughness: 0.9 }), meat = std({ color: '#6b3517', roughness: 0.6 }), white = std({ color: '#f2efe6', roughness: 0.6 }), lid = std({ color: '#2f6fae', roughness: 0.5 }), mk = (geo: THREE.BufferGeometry, m: THREE.Material, y = 0) => { const q = new THREE.Mesh(geo, m); q.position.y = y; q.castShadow = true; return q; };
-  const parts: Record<Prop, THREE.Group> = { petisco: new THREE.Group(), espeto: new THREE.Group(), talco: new THREE.Group() };
+  const g = new THREE.Group(), gold = std({ color: '#c07a2c', roughness: 0.8 }), wood_ = std({ color: '#c9a36a', roughness: 0.9 }), meat = std({ color: '#6b3517', roughness: 0.6 }), mk = (geo: THREE.BufferGeometry, m: THREE.Material, y = 0) => { const q = new THREE.Mesh(geo, m); q.position.y = y; q.castShadow = true; return q; };
+  const parts: Record<Prop, THREE.Group> = { petisco: new THREE.Group(), espeto: new THREE.Group() };
   parts.petisco.add(mk(new THREE.SphereGeometry(0.024, 16, 12), gold), mk(new THREE.ConeGeometry(0.0225, 0.045, 16), gold, 0.026));
   parts.espeto.add(mk(new THREE.CylinderGeometry(0.0028, 0.0028, 0.36, 6), wood_, 0.13)); for (let i = 0; i < 4; i++) { const m = mk(new THREE.BoxGeometry(0.036, 0.036, 0.036), meat, 0.12 + i * 0.043); m.rotation.y = i * 0.7; parts.espeto.add(m); }
-  parts.talco.add(mk(new THREE.CylinderGeometry(0.032, 0.032, 0.13, 20), white), mk(new THREE.CylinderGeometry(0.0325, 0.0325, 0.035, 20), lid), mk(new THREE.CylinderGeometry(0.02, 0.03, 0.03, 16), lid, 0.078));
-  g.add(parts.petisco, parts.espeto, parts.talco); g.userData.show = (k: Prop) => { for (const [n, q] of Object.entries(parts)) q.visible = n === k; }; return g;
+  g.add(parts.petisco, parts.espeto); g.userData.show = (k: Prop) => { for (const [n, q] of Object.entries(parts)) q.visible = n === k; }; return g;
 }

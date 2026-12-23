@@ -88,7 +88,7 @@ export function botMove(p: MatchPublic, seat: number, level: Level, seed: number
     evals++;
     const min = minElevation(T, g.balls, i.dir, i.oy);
     if (min > MAX_ELEV) return -99;
-    const tl = simulate(T, g.balls, strike(T, { dir: i.dir, power: i.force, elev: min, ox: i.ox, oy: i.oy }, { vmax: MAX_CUE_SPEED, safe: safeZone(p.chalk[seat]) }), { keys: false });
+    const tl = simulate(T, g.balls, strike(T, { dir: i.dir, power: i.force, elev: min, ox: i.ox, oy: i.oy }, { vmax: MAX_CUE_SPEED, safe: safeZone(p.chalk[seat]) }), { keys: false, mods: p.wet?.length ? { wet: p.wet } : {} });
     const h = clone(g);
     for (const b of tl.final) { const q = h.balls.find((k) => k.n === b.n)!; if (b.on) { q.x = b.x; q.z = b.z; } }
     const s0 = h.scores[team] - h.scores[1 - team], rr = mod.resolve(h, factsOf(tl.events), i, { callAll: p.callAll });

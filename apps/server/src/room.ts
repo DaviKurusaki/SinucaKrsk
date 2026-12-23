@@ -1,11 +1,11 @@
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import type { Key, SimEvent, Timeline } from '@krsk/physics';
-import { BODY, QUICK, cleanChat, type ClientMsg, type ClientMsgOf, type Look, type Member, type Pose, type RoomPublic, type RoomSettings, type ServerMsg, type SnapKeys } from '@krsk/protocol';
+import { BODY, MAX_STROKES, QUICK, cleanChat, type ClientMsg, type ClientMsgOf, type Look, type Member, type Pose, type RoomPublic, type RoomSettings, type ServerMsg, type Fx, type SnapKeys, type Stroke } from '@krsk/protocol';
 import { LEVELS, MODULES, Match, botMove, teamOf, type PowerId } from '@krsk/rules';
 import type { Store } from './store.ts';
 
 export interface Client { token: string; look: Look; room: Room | null; send(raw: string): void; online: boolean; buffered(): number; ping: number }
-interface M { c: Client | null; look: Look; seat: number; spec: boolean; ready: boolean; back: number; bot: boolean; powers: PowerId[]; pose: Pose | null; ids: string[]; lastPose: number }
+interface M { c: Client | null; look: Look; seat: number; spec: boolean; ready: boolean; back: number; bot: boolean; powers: PowerId[]; pose: Pose | null; ids: string[]; lastPose: number; /** Limites simples: quando pode derramar e quantos traços e efeitos ainda cabem. */ spillAt: number; ink: number; inkAt: number }
 export interface RoomCfg { graceMs: number; tickMs: number; rackDelay: number; store: Store; log(o: object): void; closed(r: Room): void }
 
 const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -18,7 +18,7 @@ export class Room {
   bytes = { in: 0, out: 0 }; created = Date.now(); emptySince = 0;
   private shotN = 0; private live: { tl: Timeline; start: number; sent: number; seq: number; ev: number; tracks: [number, Key[], number][]; msg: Extract<ServerMsg, { t: 'shot' }> } | null = null;
   private deadline = 0; private paused = 0; private timer: ReturnType<typeof setInterval>; private botAt = 0; private nextAt = 0; private lastRoom = '';
-  settings: RoomSettings; private cfg: RoomCfg;
+  private chalk: Stroke[] = []; /** O que está apoiado na madeira da mesa. Cabe quanto a madeira couber; o teto só protege a memória. */ private copa = new Map<number, Fx>(); settings: RoomSettings; private cfg: RoomCfg;
   constructor(settings: RoomSettings, owner: Client, cfg: RoomCfg) {
     this.settings = settings; this.cfg = cfg; this.host = owner;
     this.timer = setInterval(() => this.tick(), cfg.tickMs);
@@ -52,7 +52,7 @@ export class Room {
       if (this.members.filter((m) => m.spec).length >= this.settings.maxSpec) return 'A sala está cheia.';
       for (seat = 4; used.has(seat); seat++);
     }
-    this.members.push({ c, look: c.look, seat, spec, ready: false, back: 0, bot: false, powers: ['aguia', 'freio', 'giz'], pose: null, ids: [], lastPose: 0 });
+    this.members.push({ c, look: c.look, seat, spec, ready: false, back: 0, bot: false, powers: ['aguia', 'freio', 'giz'], pose: null, ids: [], lastPose: 0, spillAt: 0, ink: 40, inkAt: Date.now() });
     c.room = this; this.emptySince = 0;
     this.pushRoom(); this.catchUp(c);
     return null;
@@ -60,6 +60,8 @@ export class Room {
   /** Entrada tardia ou retorno: estado completo, poses e o ponto atual da tacada em curso. */
   catchUp(c: Client) {
     for (const m of this.members) if (m.pose && m.c !== c) this.to(c, { t: 'pose', seat: m.seat, p: m.pose });
+    if (this.chalk.length) for (let i = 0; i < this.chalk.length; i += 20) this.to(c, { t: 'quadro', s: this.chalk.slice(i, i + 20), all: i === 0 });
+    for (const e of this.copa.values()) this.to(c, { t: 'fx', seat: -1, e });
     if (!this.match) return;
     this.to(c, this.matchMsg());
     const L = this.live;
@@ -128,11 +130,31 @@ export class Room {
       case 'chat': { const text = cleanChat(msg.text); if (text) this.all({ t: 'chat', seat: me.seat, name: me.look.name, text }); return; }
       case 'quick': return this.all({ t: 'chat', seat: me.seat, name: me.look.name, text: QUICK[msg.i], quick: true });
       case 'absent': return this.absent(me, msg.action);
+      case 'quadro':
+        if (!this.ink(me)) return;
+        if (!msg.s) { this.chalk = []; return this.all({ t: 'quadro', s: [], all: true }, c); }
+        this.chalk.push(msg.s); if (this.chalk.length > MAX_STROKES) this.chalk.shift();
+        return this.all({ t: 'quadro', s: [msg.s] }, c);
+      case 'fx': {
+        const e = msg.e; if (!this.ink(me)) return;
+        if (e.k === 'por' && e.i !== undefined && (this.copa.size < 500 || this.copa.has(e.i))) this.copa.set(e.i, e); else if (e.i !== undefined) this.copa.delete(e.i);
+        return this.all({ t: 'fx', seat: me.seat, e }, c);
+      }
+      case 'spill': case 'wipe': {
+        if (!g || this.phase !== 'jogo' || me.spec) return;
+        const now = Date.now(); if (msg.t === 'spill' && now < me.spillAt) return;
+        const e = msg.t === 'spill' ? g.spill(msg.x, msg.z, msg.a) : g.wipe(msg.x, msg.z);
+        if (e) return this.err(c, 'pano', e);
+        if (msg.t === 'spill') me.spillAt = now + 3000;
+        return this.all(this.matchMsg());
+      }
       case 'shot': case 'place': case 'power': case 'decide': case 'chalk':
         if (!g || this.phase !== 'jogo' || me.spec) return this.err(c, 'fase', me.spec ? 'Espectadores não jogam.' : 'Não há partida em andamento.');
         return this.play(me, msg);
     }
   }
+  /** Balde de 40, enchendo 8 por segundo: dá para escrever rápido, não para inundar a sala. */
+  private ink(me: M) { const now = Date.now(); me.ink = Math.min(40, me.ink + (now - me.inkAt) * 0.008); me.inkAt = now; if (me.ink < 1) return false; me.ink--; return true; }
   private pose(me: M, p: Pose) {
     const now = Date.now();
     if (now - me.lastPose < 45) return;

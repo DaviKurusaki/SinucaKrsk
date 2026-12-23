@@ -12,13 +12,15 @@ import { keyName } from './hud.ts';
 
 const panel = (cls: string, ...k: Parameters<typeof h>[2][]) => h('section', { class: 'panel ' + cls }, ...k);
 const LEVEL_OPTS: [Level, string][] = [['facil', `Fácil: ${LEVELS.facil.name}`], ['medio', `Médio: ${LEVELS.medio.name}`], ['dificil', `Difícil: ${LEVELS.dificil.name}`]];
+/** Parts Seals abre a lista: é o salão da casa. */
+const ROOM_OPTS: [number, string][] = [3, 0, 1, 2, 4].map((i) => [i, ROOM_NAMES[i]]);
 const DN = new Set<string>(DANCES), GEST: Record<(typeof GESTURES)[number], string> = { palmas: 'Aplaudir', aceno: 'Acenar', joinha: 'Joinha', cabeca: 'Balançar a cabeça', comemorar: 'Comemorar', reverencia: 'Reverência', testa: 'Mão na testa', bracos: 'Cruzar os braços', silencio: 'Pedir silêncio', chamar: 'Chamar para o jogo', samba: 'Samba', forro: 'Forró', passinho: 'Passinho', robo: 'Robô' };
 const modeOpts = (l: readonly Mode[]): [Mode, string][] => l.map((m) => [m, MODULES[m].title]);
 
 export class Screens {
   a: App; ui: HTMLElement; cur: HTMLElement | null = null; name = ''; private joinPw = '';
-  cfg = { mode: 'bola8' as Mode, bestOf: 1 as 1 | 3 | 5, level: 'medio' as Level, room: 0, callAll: false, clock: 0, time: 240, names: ['Jogador 1', 'Jogador 2'] };
-  roomCfg: RoomSettings = { mode: 'bola8', bestOf: 1, callAll: false, shotClock: 45, assist: false, isPublic: false, password: '', room: 0, maxSpec: 4 };
+  cfg = { mode: 'bola8' as Mode, bestOf: 1 as 1 | 3 | 5, level: 'medio' as Level, room: 3, callAll: false, clock: 0, time: 240, names: ['Jogador 1', 'Jogador 2'] };
+  roomCfg: RoomSettings = { mode: 'bola8', bestOf: 1, callAll: false, shotClock: 45, assist: false, isPublic: false, password: '', room: 3, maxSpec: 4 };
   powers: PowerId[] = ['aguia', 'freio', 'giz'];
   constructor(a: App, ui: HTMLElement) { this.a = a; this.ui = ui; }
   show(name: string, el: HTMLElement | null) { const top = this.name === name ? this.cur?.scrollTop : 0; this.cur?.remove(); this.cur = el; this.name = el ? name : ''; if (el) { this.ui.append(el); if (document.pointerLockElement) document.exitPointerLock(); if (top) el.scrollTop = top; else (el.querySelector('button,input') as HTMLElement | null)?.focus({ preventScroll: true }); } }
@@ -36,7 +38,7 @@ export class Screens {
 
   local(bot: boolean) {
     const c = this.cfg, list = MODES.filter((m) => MODULES[m].seats === 2), re = () => this.local(bot); if (!list.includes(c.mode)) c.mode = 'bola8';
-    this.show('local', panel('wide', h('h2', null, bot ? 'Jogar contra o bot' : 'Dois no mesmo PC'), h('div', { class: 'grid2' }, field('Modalidade', select(c.mode, modeOpts(list), (v) => { c.mode = v; re(); })), field('Série', select(c.bestOf, [[1, 'Partida única'], [3, 'Melhor de 3'], [5, 'Melhor de 5']], (v) => { c.bestOf = v; })), field('Salão', select(c.room, ROOM_NAMES.map((n, i) => [i, n]), (v) => { c.room = v; this.a.preview(v, MODULES[c.mode].table); })), field('Relógio da tacada', select(c.clock, [[0, 'Sem limite'], [30, '30 segundos'], [45, '45 segundos'], [60, '60 segundos']], (v) => { c.clock = v; })), bot && field('Adversário', select(c.level, LEVEL_OPTS, (v) => { c.level = v; })), !bot && field('Quem começa sentado', this.nameInput(1))),
+    this.show('local', panel('wide', h('h2', null, bot ? 'Jogar contra o bot' : 'Dois no mesmo PC'), h('div', { class: 'grid2' }, field('Modalidade', select(c.mode, modeOpts(list), (v) => { c.mode = v; re(); })), field('Série', select(c.bestOf, [[1, 'Partida única'], [3, 'Melhor de 3'], [5, 'Melhor de 5']], (v) => { c.bestOf = v; })), field('Salão', select(c.room, ROOM_OPTS, (v) => { c.room = v; this.a.preview(v, MODULES[c.mode].table); })), field('Relógio da tacada', select(c.clock, [[0, 'Sem limite'], [30, '30 segundos'], [45, '45 segundos'], [60, '60 segundos']], (v) => { c.clock = v; })), bot && field('Adversário', select(c.level, LEVEL_OPTS, (v) => { c.level = v; })), !bot && field('Quem começa sentado', this.nameInput(1))),
       h('div', { class: 'stack', style: 'margin:.9rem 0' }, c.mode === 'bola8' && check(c.callAll, 'Anunciar bola e caçapa em toda tacada (a 8 é sempre anunciada)', (v) => { c.callAll = v; }), check(this.a.assist, 'Linha de mira de ajuda', (v) => { this.a.assist = v; })), c.mode === 'arcade' && this.loadout(), this.rules(c.mode), h('div', { class: 'row' }, btn('Começar', () => this.a.startLocal(bot), 'main big'), this.back())));
   }
   private nameInput(i: number) { const e = h('input', { type: 'text', maxLength: 18, value: this.cfg.names[i], oninput: () => { this.cfg.names[i] = e.value; } }); return e; }
@@ -46,7 +48,7 @@ export class Screens {
   }
   private roomFields(c: RoomSettings, re: () => void) {
     const pw = h('input', { type: 'password', maxLength: 32, value: c.password, placeholder: 'Sem senha', autocomplete: 'new-password', oninput: () => { c.password = pw.value; } });
-    return [h('div', { class: 'grid2' }, field('Modalidade', select(c.mode, modeOpts(ONLINE_MODES), (v) => { c.mode = v; re(); })), field('Série', select(c.bestOf, [[1, 'Partida única'], [3, 'Melhor de 3'], [5, 'Melhor de 5']], (v) => { c.bestOf = v; })), field('Salão', select(c.room, ROOM_NAMES.map((n, i) => [i, n]), (v) => { c.room = v; this.a.preview(v, MODULES[c.mode].table); })), field('Relógio da tacada', select(c.shotClock, [[0, 'Sem limite'], [30, '30 segundos'], [45, '45 segundos'], [60, '60 segundos'], [90, '90 segundos']], (v) => { c.shotClock = v; })), field('Espectadores', select(c.maxSpec, [0, 2, 4, 6, 8].map((n) => [n, n ? `Até ${n}` : 'Nenhum']), (v) => { c.maxSpec = v; })), field('Senha da sala', pw)),
+    return [h('div', { class: 'grid2' }, field('Modalidade', select(c.mode, modeOpts(ONLINE_MODES), (v) => { c.mode = v; re(); })), field('Série', select(c.bestOf, [[1, 'Partida única'], [3, 'Melhor de 3'], [5, 'Melhor de 5']], (v) => { c.bestOf = v; })), field('Salão', select(c.room, ROOM_OPTS, (v) => { c.room = v; this.a.preview(v, MODULES[c.mode].table); })), field('Relógio da tacada', select(c.shotClock, [[0, 'Sem limite'], [30, '30 segundos'], [45, '45 segundos'], [60, '60 segundos'], [90, '90 segundos']], (v) => { c.shotClock = v; })), field('Espectadores', select(c.maxSpec, [0, 2, 4, 6, 8].map((n) => [n, n ? `Até ${n}` : 'Nenhum']), (v) => { c.maxSpec = v; })), field('Senha da sala', pw)),
       h('div', { class: 'stack', style: 'margin:.9rem 0' }, check(c.isPublic, 'Mostrar na lista de salas públicas', (v) => { c.isPublic = v; }), ['bola8', 'duplas'].includes(c.mode) && check(c.callAll, 'Anunciar bola e caçapa em toda tacada (a 8 é sempre anunciada)', (v) => { c.callAll = v; }), check(c.assist, 'Linha de mira de ajuda para todos (casual)', (v) => { c.assist = v; }))];
   }
   create() { const c = this.roomCfg; this.show('create', panel('wide', h('h2', null, 'Criar sala'), ...this.roomFields(c, () => this.create()), this.rules(c.mode), h('div', { class: 'row' }, btn('Criar sala', () => void this.a.createRoom(c), 'main big'), this.back()))); }

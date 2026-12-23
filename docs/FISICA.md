@@ -19,6 +19,10 @@ Unidades SI, passo fixo de 1/240 s, contato mais próximo resolvido primeiro den
 **Borracha:** contato acima do centro da bola, atrito limitado, efeito lateral altera o rebote.
 **Caçapa:** a bola só cai quando o centro sai da laje. Pode voltar da boca se cruzar o furo rápido. Nada puxa a bola.
 
-**Fora do modelo:** saltos (elevação só gera curva), deformação, umidade, inclinação da mesa, desgaste do pano. A elevação é limitada a 40°.
+**Salto e saída da mesa:** a componente vertical da tacada comprime a bola contra a ardósia e a devolve para cima; em voo vale só a gravidade, com quiques amortecidos. Quem passa por cima da tabela gera o evento `off` e sai do jogo. O taco vai até cerca de 80°.
+
+**Pano molhado:** cada poça é um círculo com atrito de rolamento maior (`WET_ROLL`), igual no cliente e no servidor.
+
+**Fora do modelo:** deformação, inclinação da mesa, desgaste do pano. A queda da bola pelo chão do salão é só visual.
 
 As trajetórias não foram comparadas com uma mesa real medida.

@@ -50,9 +50,14 @@ describe('protocolo', () => {
   });
   it('pose: danças, petiscos, tontura e churrasqueira passam; fora do limite não', () => {
     const base = { s: 'livre', x: 0, y: 0, z: 0, yaw: 0, pitch: 0, crouch: 0, sp: 0 }, q = { n: 3, l: true, m: 7, t: 41.5, u: true }, go = (o: object) => parseClient(encodeClient('pose', { p: { ...base, ...o } } as never));
-    for (const g of [...GESTURES, 'talco', 'comer', 'brindar', 'churras']) expect(go({ g }), g).toMatchObject({ p: { g } });
+    for (const g of [...GESTURES, 'mexer', 'servir', 'catar', 'comer', 'brindar', 'churras']) expect(go({ g }), g).toMatchObject({ p: { g } });
     expect(go({ d: 0.4, c: true, q })).toMatchObject({ p: { d: 0.4, c: true, q } });
-    for (const o of [{ g: 'voar' }, { d: 2 }, { q: { ...q, m: 16 } }, { q: { ...q, t: -1 } }, { q: { n: 1 } }]) expect(go(o), JSON.stringify(o)).toBeNull();
+    for (const o of [{ g: 'voar' }, { d: 2 }, { q: { ...q, m: 16 } }, { q: { ...q, t: -1 } }, { q: { n: 1 } }, { b: { k: 9, f: 1 } }, { r: { x: 1 } }]) expect(go(o), JSON.stringify(o)).toBeNull();
+  });
+  it('copa e quadro: aceita o que cabe, recusa o resto', () => {
+    const fx = (e: object) => parseClient(encodeClient('fx', { e } as never)), st = (s: object) => parseClient(encodeClient('quadro', { s } as never));
+    expect(fx({ k: 'por', i: 7, n: 0, f: 1, x: 0, z: 0.7 })).toMatchObject({ e: { k: 'por', i: 7 } }); expect(fx({ k: 'explodir' })).toBeNull(); expect(fx({ k: 'cair', x: 1e9 })).toBeNull();
+    expect(st({ c: 1, p: [0, 0, 1023, 1023] })).toMatchObject({ s: { c: 1 } }); expect(st({ c: 6, p: [0, 0] })).toBeNull(); expect(st({ c: 1, p: [0, 5000] })).toBeNull(); expect(parseClient(encodeClient('quadro', {}))).toMatchObject({ t: 'quadro' });
   });
   it('cenário e replay validados', () => {
     const g = createGame('bola9', { seed: 2 }), c = encodeScenario(g.balls);
@@ -120,6 +125,13 @@ describe('salas', () => {
     const t = await start(bs), order: number[] = [];
     for (let k = 1; k <= 4; k++) { const g = bs[0].m.g, who = g.phase === 'decision' ? g.decision!.seat : g.turn; if (g.phase === 'decision') { bs[who].send('decide', { rev: bs[who].m.rev, opt: g.decision!.opts[0] }); await wait(80); } const s = bs[0].m.g.turn; order.push(s); await wait(30); bs[s].send('shot', bs[s].shot({ dir: 1.57, force: 0.05 })); await Promise.all(bs.map((b) => b.until('match', (m) => m.m.g.shotNo === k))); }
     console.log('Ordem em duplas:', order); expect(order[0]).toBe(t); expect(new Set(order.map((s) => s % 2)).size).toBe(2); expect(new Set(order).size).toBe(4);
+  });
+  it('garrafas sem limite, quadro e poça chegam a todos e a quem entra depois', async () => {
+    const { bs, code } = await room(2); await start(bs); const [a, b] = bs;
+    for (let i = 1; i <= 30; i++) a.send('fx', { e: { k: 'por', i, n: i % 5, f: 1, x: -1 + i * 0.06, z: 0.7 } }); a.send('fx', { e: { k: 'cair', i: 30, n: 0, f: 1, x: 0, y: 0.8, z: 0.7, vx: 0, vz: 1, d: false } }); a.send('quadro', { s: { c: 2, p: [1, 2, 300, 400] } });
+    await b.until('fx', (m) => m.e.k === 'cair'); await b.until('quadro', (m) => m.s.length === 1); a.send('spill', { x: 0.2, z: 0.1, a: 1 }); await b.until('match', (m) => m.m.wet.length === 1);
+    const c = await new Bot('Tarde').open(); c.send('join', { code, password: '' }); await c.until('quadro', (m) => !!m.all); await wait(80); expect(c.log.filter((m) => m.t === 'fx' && m.e.k === 'por').length).toBe(29); expect((await c.until('match')).m.wet.length).toBe(1);
+    b.send('wipe', { x: 0.2, z: 0.1 }); await a.until('match', (m) => m.m.wet.length === 0); b.send('quadro', {}); await a.until('quadro', (m) => !!m.all && !m.s.length); for (const q of [a, b, c]) q.ws.close();
   });
   it('estouro do relógio passa a vez', async () => {
     const { bs, code } = await room(2, S({ shotClock: 30 })), t = await start(bs); (srv.rooms.get(code) as unknown as { deadline: number }).deadline = Date.now();

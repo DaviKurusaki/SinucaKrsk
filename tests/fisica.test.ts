@@ -98,13 +98,22 @@ describe('robustez', () => {
     }
     expect(gain).toBeLessThan(0.002);
   });
+  it.each(['pool9', 'snooker12'] as const)('200 tacadas com o taco levantado em %s: pode sair da mesa, nunca trava nem some', (id) => {
+    const spec = TABLES[id], r = rng(5); let off = 0;
+    for (let i = 0; i < 200; i++) {
+      const bs: BallPos[] = []; for (let n = 0; n < 6; n++) for (let k = 0; k < 50; k++) { const x = (r() - 0.5) * (spec.length - 0.1), z = (r() - 0.5) * (spec.width - 0.1); if (bs.every((b) => Math.hypot(b.x - x, b.z - z) > 0.06)) { bs.push({ n, x, z, on: true }); break; } }
+      const tl = simulate(spec, bs, strike(spec, { dir: r() * 6.283, power: r(), elev: 0.2 + r() * 1.2, ox: r() * 0.8 - 0.4, oy: r() * 0.6 - 0.3 })); expect(tl.diag.stuck).toBe(0); expect(tl.dur).toBeLessThan(44); contained(tl, spec);
+      for (const b of tl.final) { const out = tl.events.filter((e) => (e.k === 'off' || e.k === 'pocket') && e.a === b.n).length; expect(out).toBe(b.on ? 0 : 1); off += tl.events.some((e) => e.k === 'off' && e.a === b.n) ? 1 : 0; }
+    }
+    console.log(id, 'fora da mesa:', off); expect(off).toBeGreaterThan(0); expect(off).toBeLessThan(60);
+  });
   it.each(['pool9', 'snooker12'] as const)('400 tacadas aleatórias em %s: nada escapa, nada trava', (id) => {
     const spec = TABLES[id], r = rng(77);
     let stuck = 0, off = 0, pots = 0, bounced = 0;
     for (let i = 0; i < 400; i++) {
       const bs: BallPos[] = [];
       for (let n = 0; n < 6; n++) for (let k = 0; k < 50; k++) { const x = (r() - 0.5) * (spec.length - 0.1), z = (r() - 0.5) * (spec.width - 0.1); if (bs.every((b) => Math.hypot(b.x - x, b.z - z) > 0.06)) { bs.push({ n, x, z, on: true }); break; } }
-      const tl = simulate(spec, bs, strike(spec, { dir: r() * 6.283, power: 0.2 + r(), elev: r() * 0.5, ox: r() * 0.8 - 0.4, oy: r() * 0.6 - 0.3 }));
+      const tl = simulate(spec, bs, strike(spec, { dir: r() * 6.283, power: 0.2 + r(), elev: r() * 0.12, ox: r() * 0.8 - 0.4, oy: r() * 0.6 - 0.3 }));
       stuck += tl.diag.stuck; off += tl.events.filter((e) => e.k === 'off').length;
       const drops = tl.events.filter((e) => e.k === 'drop').length, p = tl.events.filter((e) => e.k === 'pocket').length;
       pots += p; bounced += drops - p;
@@ -147,4 +156,22 @@ describe('caçapa de canto', () => {
 it('snooker: bola rola até a caçapa do meio', () => {
   const tl = simulate(SNOOKER12, [{ n: 1, x: 0, z: 0.3, on: true }], null, {}, (bs) => { bs[0].vz = 1; });
   expect(tl.final[0].on).toBe(false);
+});
+
+describe('salto, massé e pano molhado', () => {
+  const alone = (i: Partial<Parameters<typeof strike>[1]>, x = -0.6, z = 0, extra: BallPos[] = [], mods = {}) => simulate(POOL9, [cueAt(x, z), ...extra], strike(POOL9, { dir: 0, power: 0.5, elev: 0.03, ox: 0, oy: 0, ...i }), { mods });
+  const top = (tl: Timeline) => Math.max(...tl.tracks.get(0)!.map((k) => k[2])) - R;
+  it('taco baixo não tira a bola do pano; levantado passa por cima de outra', () => {
+    expect(top(alone({}))).toBeLessThan(0.004);
+    const over = (elev: number) => { const tl = alone({ power: 0.7, elev }, -0.6, 0, [{ n: 1, x: -0.1, z: 0, on: true }]), hit = tl.events.find((e) => e.k === 'ball')?.t ?? 99; return tl.tracks.get(0)!.some((k) => k[1] > -0.05 && k[0] < hit); };
+    expect(top(alone({ power: 0.7, elev: 0.62 }))).toBeGreaterThan(2 * R); expect(over(0.03)).toBe(false); expect(over(0.62)).toBe(true);
+  });
+  it('massé: com efeito de lado a branca sai reta e faz a curva para o lado do efeito', () => {
+    const dev = (ox: number, elev: number) => { const tl = alone({ elev, ox, power: 0.4 }, 0), c = tl.events.find((e) => e.k === 'cushion')?.t ?? 99, k = tl.tracks.get(0)!.filter((q) => q[0] < c); return k[k.length - 1][3]; };
+    expect(Math.abs(dev(0, 1.2))).toBeLessThan(0.01); expect(Math.abs(dev(0.5, 1.2))).toBeGreaterThan(0.05); expect(Math.sign(dev(0.5, 1.2))).toBe(-Math.sign(dev(-0.5, 1.2))); expect(Math.abs(dev(0.5, 1.2))).toBeGreaterThan(Math.abs(dev(0.5, 0.03)));
+  });
+  it('a poça freia, e só quem passa por ela', () => {
+    const wet = [{ x: 0, z: 0, r: 0.15, d: 8 }], end = (z: number, w = wet) => alone({ power: 0.25 }, -0.6, z, [], { wet: w }), dist = (tl: Timeline) => tl.tracks.get(0)!.reduce((s, k, i, l) => s + (i ? Math.hypot(k[1] - l[i - 1][1], k[3] - l[i - 1][3]) : 0), 0);
+    expect(dist(end(0))).toBeLessThan(dist(end(0, [])) - 0.2); expect(end(0.45).final).toEqual(end(0.45, []).final);
+  });
 });

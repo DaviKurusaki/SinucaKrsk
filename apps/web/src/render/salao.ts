@@ -85,8 +85,6 @@ export function cueRack(b: Builder, m: THREE.Material, p: V3, yaw: number) {
   const at = (x: number, y: number, z: number): V3 => [p[0] + Math.cos(yaw) * x + Math.sin(yaw) * z, p[1] + y, p[2] - Math.sin(yaw) * x + Math.cos(yaw) * z], cue = std({ color: '#d2a566', roughness: 0.4 }), butt = std({ color: '#3a1a10', roughness: 0.3 }); b.box(m, [0.74, 1.25, 0.02], at(0, 0.95, 0.012), [0, yaw, 0], 0.005);
   b.box(m, [0.7, 0.07, 0.09], at(0, 0.35, 0.045), [0, yaw, 0], 0.008); b.box(m, [0.7, 0.06, 0.08], at(0, 1.45, 0.04), [0, yaw, 0], 0.008);
   for (let i = 0; i < 5; i++) { const x = -0.26 + i * 0.13; b.cyl(cue, 0.0065, 0.0102, 0.75, at(x, 1.46, 0.055), [0, 0, 0], 10); b.cyl(butt, 0.0105, 0.0145, 0.7, at(x, 0.735, 0.055), [0, 0, 0], 10); }
-  // prateleirinha com o pote de talco
-  const can = std({ color: '#f2efe6', roughness: 0.6 }), lid = std({ color: '#2f6fae', roughness: 0.5 }); b.box(m, [0.18, 0.02, 0.12], at(0.5, 1.06, 0.06), [0, yaw, 0], 0.004); b.cyl(can, 0.034, 0.034, 0.14, at(0.5, 1.14, 0.065), [0, 0, 0], 20); b.cyl(lid, 0.0345, 0.0345, 0.035, at(0.5, 1.15, 0.065), [0, 0, 0], 20); b.cyl(lid, 0.022, 0.03, 0.03, at(0.5, 1.225, 0.065), [0, 0, 0], 16);
 }
 /** Porção de boteco: travessa com coxinhas, pastéis e uma cumbuca de amendoim. */
 export function snackPlate(b: Builder, x: number, y: number, z: number) {

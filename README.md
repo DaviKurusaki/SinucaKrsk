@@ -3,7 +3,7 @@
 Sinuca em primeira pessoa no navegador. Você anda pelo salão, vê o corpo do adversário mirar, joga com amigos por link, contra o bot, a dois no mesmo PC ou sozinho no treino.
 
 **Modalidades:** Bola 8, Bola 9, Bola 10, Par ou Ímpar de boteco, Snooker de seis vermelhas, Duplas 2×2, Contra o relógio, Arcade com poderes, Treino livre e Laboratório.
-**Salões:** Última Ficha, Cobertura 019, Clube Meia-Noite, Parts Seals e Zumm. Os dois últimos foram refeitos a partir de fotos dos lugares reais.
+**Salões:** Parts Seals (o principal), Última Ficha, Cobertura 019, Clube Meia-Noite e Zumm. Parts Seals e Zumm foram refeitos a partir de fotos dos lugares reais.
 
 ## Jogar no seu PC
 
@@ -22,15 +22,15 @@ npm run dev
 | Tecla | Ação |
 |---|---|
 | WASD e mouse | Andar e olhar |
-| C, E | Agachar, interagir (sentar, espelho, música, relógio, geladeira, apoiar a garrafa, brindar, petisco, churrasqueira) |
+| C, E | Agachar, interagir (sentar, espelho, música, relógio, geladeira, carrinho, apoiar, brindar, servir, petisco, churrasqueira, quadro, pelúcias, limpar) |
 | G, J | Passar giz, trocar a cor do giz (azul, branco, verde, vinho) |
-| U | Passar talco nas mãos |
-| H | Beber a cerveja que está na mão |
+| H, O | Beber, soltar o que está na mão |
 | Botão direito ou Espaço | Entrar e sair da mira |
 | Mouse, Shift | Mirar, mira fina |
+| C na mira | Levantar o taco: salto, massé, normal |
 | W e S na mira | Baixar e levantar a cabeça |
 | Segurar F e mover | Escolher onde a sola bate na branca |
-| Roda | Elevar o taco |
+| Roda | Na mira, elevar o taco. Fora dela, trocar a ação do E |
 | Botão esquerdo: puxar e avançar | Bater. A velocidade do avanço vira força |
 | V, N, P | Trocar caçapa anunciada, anunciar defesa, push-out |
 | Q e Enter | Escolher e confirmar poder no Arcade |
@@ -40,13 +40,17 @@ npm run dev
 
 **Giz:** com giz na sola o taco não espana, nem com o efeito no limite. Cada tacada gasta a camada, e efeito gasta mais: dura cerca de 7 tacadas no centro ou 4 com muito efeito. Sem giz, só o miolo da branca é seguro.
 
-**Cerveja:** pegue na geladeira do salão com E e beba com H. Com a garrafa na mão não dá para mirar: chegue na mesa e aperte E para apoiá-la na tabela.
+**Bebidas:** a geladeira tem cerveja, guaraná e água; o carrinho tem café e copo americano. Quando há mais de uma opção, a roda do mouse escolhe e E confirma. Com algo na mão não dá para mirar: apoie na tabela com E. Cabem quantas garrafas a madeira aguentar.
 
-**Tontura:** da segunda garrafa em diante a mira começa a balançar sozinha. Shift e talco seguram a mão; petisco, espetinho e tempo passam o efeito. Dá para desligar em Ajustes.
+**Derrubar:** se o taco encostar numa garrafa enquanto você mira, ela cai: no chão, onde quebra e suja, ou no pano, onde faz poça. A poça freia as bolas por oito tacadas, ou até alguém secar com E. A tecla O solta o que está na mão.
 
-**Brinde:** com a garrafa na mão, chegue perto de alguém que também esteja com a dele e aperte E. O bot também bebe, brinda e apoia a garrafa antes de jogar.
+**Tontura:** da segunda cerveja em diante a mira começa a balançar sozinha. Shift segura a mão; água, petisco, espetinho e tempo aliviam, e uma xícara de café corta de vez. Dá para desligar em Ajustes.
 
-**Talco:** cada tacada gasta um pouco. Quando acaba, a mão sua e a tacada sai levemente diferente do gesto. No treino e no laboratório não gasta.
+**Brinde e servir:** com uma bebida na mão, chegue perto de alguém. Dá para brindar com quem também tem a sua, ou servir um copo da sua garrafa a quem está de mãos vazias. O bot também bebe, brinda e aceita.
+
+**Salto e massé:** na mira, C levanta o taco para o salto e, de novo, para o massé. A roda faz o ajuste fino. No salto, bata forte no centro. No massé, escolha efeito de lado e a branca faz a curva. Bola que pula da mesa rola pelo chão: chegue nela e pegue com E.
+
+**Quadro de giz e pelúcias:** todo salão tem um quadro em que se escreve com o mouse (no online, todos veem) e uma máquina de bichinhos com seis para colecionar.
 
 **Churrasqueira (Parts Seals):** E acende, põe os espetinhos, vira depois de uns 18 s e pega a partir de 40 s. Se esquecer, queima.
 
@@ -96,7 +100,7 @@ No Render, em **Environment**, troque `ALLOWED_ORIGINS` pelo endereço exato do 
 
 **Selo "Powered by Netlify":** a Netlify coloca esse selo por fora, ele não está no código. Para tirar: **Project configuration → General → Powered by Netlify badge**, desligue e salve.
 
-Um `git push` republica site e servidor. Quando o protocolo muda (agora é o 3), os dois precisam ser publicados juntos. Para voltar, use **Deploys → Publish deploy** no Netlify e **Rollback** no Render. Publicar o servidor encerra as salas abertas, porque elas ficam em memória.
+Um `git push` republica site e servidor. Quando o protocolo muda (agora é o 4), os dois precisam ser publicados juntos. Para voltar, use **Deploys → Publish deploy** no Netlify e **Rollback** no Render. Publicar o servidor encerra as salas abertas, porque elas ficam em memória.
 
 ## Limites dos planos gratuitos
 
