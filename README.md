@@ -105,7 +105,7 @@ No Render, em **Environment**, troque `ALLOWED_ORIGINS` pelo endereço exato do 
 
 **Selo "Powered by Netlify":** a Netlify coloca esse selo por fora, ele não está no código. Para tirar: **Project configuration → General → Powered by Netlify badge**, desligue e salve.
 
-Um `git push` republica site e servidor. Quando o protocolo muda (agora é o 6), os dois precisam ser publicados juntos. Para voltar, use **Deploys → Publish deploy** no Netlify e **Rollback** no Render. Publicar o servidor encerra as salas abertas, porque elas ficam em memória.
+Um `git push` republica site e servidor. Quando o protocolo muda (agora é o 7), os dois precisam ser publicados juntos. Para voltar, use **Deploys → Publish deploy** no Netlify e **Rollback** no Render. Publicar o servidor encerra as salas abertas, porque elas ficam em memória.
 
 ## Limites dos planos gratuitos
 

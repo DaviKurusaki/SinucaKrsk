@@ -239,6 +239,18 @@ test('tralha: cai na mesa sem mexer nas bolas, sai quando alguém mira, acerta o
   expect(r).toMatchObject({ iguais: true, limpa: true, garrafas: 0, acertou: 1, nome: 'Davi' }); expect(r.tipos).toBeGreaterThan(1); expect(r.naMesa).toBeGreaterThan(1); expect(errs).toEqual([]);
 });
 
+test('tralha vai aonde a mira aponta, sem subir: pano, tabela, chão e parede', async ({ page }) => {
+  const errs = await solo(page);
+  const r = await page.evaluate(() => {
+    const k = (window as Sk).__sk, a = k.app, w = a.world, P = a.player, T = w.tralha, out: Sk[] = []; w.load(3, w.tableId); a.startSolo('treino'); a.sc.close(); k.step(0.2, false); const S = w.spec, B = w.room.bounds;
+    for (const [nome, x, y, z] of [['pano perto', -0.4, w.H, 0.35], ['pano longe', 0.5, w.H, -0.4], ['tabela', 0.3, w.H + S.railTop, -S.width / 2 - S.railWidth / 2], ['chao', -2.4, w.room.floor(-2.4, 1.2), 1.2], ['parede', 1.2, 1.9, B.z0 - 0.2]] as [string, number, number, number][]) for (const s of [0.1, 0.45, 0.62]) {
+      T.clear(); P.pos.set(-0.2, 0, 1.8); a.luck = () => s; P.stopAct(); a.junkAt = 0; a.throwJunk(); let q: Sk, perto = 9, sobe = 0; for (let i = 0; i < 160; i++) { if (!T.toys.length) { const e = w.eng.cam.position; P.yaw = Math.atan2(x - e.x, z - e.z); P.pitch = Math.atan2(y - e.y, Math.hypot(x - e.x, z - e.z)); } k.step(0.0084, false); q = T.toys[0]; if (!q) continue; if (perto > 0.12) sobe = Math.max(sobe, q.p.y); perto = Math.min(perto, Math.hypot(q.p.x - x, q.p.y - y, q.p.z - z)); }
+      k.step(1.5, false); out.push({ nome, perto: +perto.toFixed(3), sobe: +(sobe - Math.max(y, 1.45)).toFixed(2), fim: +Math.hypot(q.p.x - x, q.p.z - z).toFixed(2) });
+    } return out;
+  });
+  console.table(r); for (const q of r) { expect(q.perto, q.nome).toBeLessThan(0.16); expect(q.sobe, q.nome).toBeLessThan(0.15); if (/pano/.test(q.nome)) expect(q.fim, q.nome).toBeLessThan(0.45); } expect(errs).toEqual([]);
+});
+
 test('online: brinde, dança e churrasqueira chegam ao outro, e a quem entra depois', async ({ browser }) => {
   const { all, path } = await host(browser, 'Bola 8', 2); await ready(all); const [A, B] = all.map((o) => o.p);
   for (const p of [A, B]) await run(p, `__sk.app.world.load(3,__sk.app.world.tableId)`);

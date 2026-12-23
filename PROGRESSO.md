@@ -9,7 +9,7 @@ Atualizado em 22/12/2026.
 - **Corpo e mira:** andar, agachar, sentar, espelho, mira em primeira pessoa, mão de apoio no pano ou na madeira, descanso mecânico, canhoto, gestos
 - **Giz:** quatro cores, animação com o cubo girando na sola e pó; com giz não espana
 - **Cerveja:** pegar na geladeira com porta, beber, apoiar na tabela para poder mirar; visível para os outros jogadores
-- **Festa:** tontura leve, brinde, bot que bebe, petiscos nos cinco salões, churrasqueira que acende, assa e queima, dez gestos novos (quatro danças); tudo visível no online (protocolo 6)
+- **Festa:** tontura leve, brinde, bot que bebe, petiscos nos cinco salões, churrasqueira que acende, assa e queima, dez gestos novos (quatro danças); tudo visível no online (protocolo 7)
 - **Copa:** cinco bebidas, garrafas sem limite na tabela, taco e bola que derrubam, poça que freia a bola, copo que quebra, servir os amigos, café contra a tontura
 - **Farra:** oito tralhas para atirar (sem mexer nas bolas), cadeiras que se puxam nos cinco salões, escorregão na poça
 - **Bots:** Thomas (fácil), Davi (médio) e José (difícil), com rosto e porte próprios
@@ -28,7 +28,7 @@ Atualizado em 22/12/2026.
 | Prova | Onde | Resultado |
 |---|---|---|
 | Física, regras, bot, protocolo, servidor real | `npm test` | 92 testes passam |
-| Navegador contra o build final | `npm run test:e2e` | 25 testes passam |
+| Navegador contra o build final | `npm run test:e2e` | 26 testes passam |
 | Colisão frontal ideal | `tests/fisica.test.ts` | variação de energia abaixo de 1e-12 |
 | Puxada, parada, seguida | idem | branca para em −1,03 m, −0,09 m e +0,63 m (contato em −0,06 m) |
 | 800 tacadas ao acaso e 200 com bolas encostadas | idem | nenhuma bola escapa, nenhuma trava, sem ganho de energia |

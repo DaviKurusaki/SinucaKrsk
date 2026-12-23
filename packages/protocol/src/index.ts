@@ -2,7 +2,7 @@
 import { POOL9, SNOOKER12, type BallPos, type Key, type SimEvent, type Stand } from '@krsk/physics';
 import { MODES, ONLINE_MODES, POWER_IDS, type DecisionOpt, type GameState, type MatchPublic, type Mode, type PowerId, type ShotRecord } from '@krsk/rules';
 
-export const PROTOCOL = 6;
+export const PROTOCOL = 7;
 export const MAX_MSG = 4096;
 export const MAX_REPLAY = 64 * 1024;
 
@@ -83,7 +83,7 @@ export type Stroke = ReturnType<typeof vStroke>;
 export const MAX_STROKES = 220;
 /** Coisas do salão que todos veem na hora. `i`: qual objeto; `n`: tipo de bebida ou número da bola; `to`: lugar de quem recebe; `d`: tombou para dentro da mesa.
  * por: apoiou (ou empurrou) na madeira; tirar: pegou de volta; cair: soltou da mão ou derrubou; bola: apanhou do chão; servir: encheu o copo de alguém; limpar: varreu a sujeira. */
-export const vFx = obj({ k: one('por', 'tirar', 'cair', 'bola', 'servir', 'limpar', 'cadeira', 'atirar'), i: opt(int(0, 2 ** 31)), n: opt(int(0, 15)), to: opt(int(0, 15)), f: opt(num(0, 1)), x: opt(num(-15, 15)), y: opt(num(-1, 3)), z: opt(num(-15, 15)), vx: opt(num(-6, 6)), vy: opt(num(-6, 9)), vz: opt(num(-6, 6)), /** Para onde a cadeira olha; `d`: está sendo puxada. */ a: opt(num(-7, 7)), d: opt(bool) });
+export const vFx = obj({ k: one('por', 'tirar', 'cair', 'bola', 'servir', 'limpar', 'cadeira', 'atirar'), i: opt(int(0, 2 ** 31)), n: opt(int(0, 15)), to: opt(int(0, 15)), f: opt(num(0, 1)), x: opt(num(-15, 15)), y: opt(num(-1, 3)), z: opt(num(-15, 15)), vx: opt(num(-14, 14)), vy: opt(num(-14, 14)), vz: opt(num(-14, 14)), /** Para onde a cadeira olha; `d`: está sendo puxada. */ a: opt(num(-7, 7)), d: opt(bool) });
 export type Fx = ReturnType<typeof vFx>;
 /** Altura, raio no corpo e no gargalo, massa vazia e massa da bebida, na ordem de `DRINKS`. */
 const SIZE = [[0.228, 0.0305, 0.0135, 0.2, 0.3], [0.098, 0.034, 0.034, 0.12, 0.15], [0.072, 0.038, 0.038, 0.13, 0.08], [0.122, 0.033, 0.033, 0.03, 0.3], [0.205, 0.0315, 0.0145, 0.03, 0.4]];

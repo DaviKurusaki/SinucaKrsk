@@ -15,7 +15,7 @@ export interface FloorBall { n: number; m: THREE.Mesh; p: THREE.Vector3; v: THRE
 /** Distância mínima entre duas peças na madeira. */
 const GAP = 0.078;
 export class Copa {
-  items = new Map<number, Stood>(); balls = new Map<number, FloorBall>(); mess: Mess[] = []; private drops: Drop[] = []; private stand = new StandSet(); private root = new THREE.Group(); private dirty = true; private touching = new Set<number>(); private pools: THREE.Mesh[] = []; private wetKey = ''; private acc = 0;
+  items = new Map<number, Stood>(); balls = new Map<number, FloorBall>(); mess: Mess[] = []; private drops: Drop[] = []; private stand = new StandSet(); root = new THREE.Group(); private dirty = true; private touching = new Set<number>(); private pools: THREE.Mesh[] = []; private wetKey = ''; private acc = 0;
   /** Avisa os outros. */ send: (e: Fx) => void = () => {};
   /** Derramou no pano: quem derrubou avisa o árbitro. */ spill: (x: number, z: number, a: number) => void = () => {};
   hint: (s: string) => void = () => {};
