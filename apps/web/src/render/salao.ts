@@ -10,7 +10,7 @@ import type { Grill } from './churrasqueira.ts';
 export interface Box { x0: number; z0: number; x1: number; z1: number }
 export interface Seat { x: number; y: number; z: number; yaw: number }
 export interface Room {
-  id: number; name: string; group: THREE.Group; boxes: Box[]; seats: Seat[]; bounds: Box; floor(x: number, z: number): number;
+  id: number; name: string; group: THREE.Group; boxes: Box[]; seats: Seat[]; chairs: Chair[]; bounds: Box; floor(x: number, z: number): number;
   table: TableStyle; lamp: Lamp; lights: THREE.Light[]; key: THREE.SpotLight; board: THREE.CanvasTexture; drawBoard(lines: BoardData): void;
   clock: THREE.Vector3; setClock(min: number): void; mirror: { pos: THREE.Vector3; yaw: number; w: number; h: number }; music: THREE.Vector3; rack: THREE.Vector3; fridge: Fridge; rain?: THREE.Vector3;
   update(t: number, dt: number, streak: number): void; exposure: number; fog?: THREE.Fog;
@@ -19,9 +19,11 @@ export interface Room {
 }
 export interface BoardData { title: string; a: string; b: string; sa: string; sb: string; foot: string; best?: string }
 export const ROOM_NAMES = ['Última Ficha', 'Cobertura 019', 'Clube Meia-Noite', 'Parts Seals', 'Zumm'];
-export type Common = Pick<Room, 'id' | 'name' | 'group' | 'boxes' | 'seats' | 'bounds' | 'music' | 'rack'>;
+/** Cadeira solta: peça própria no salão, com o assento e o espaço que ocupa andando junto. */
+export interface Chair { g: THREE.Group; x: number; z: number; yaw: number; y: number; home: [number, number, number]; box: Box; seat: Seat }
+export type Common = Pick<Room, 'id' | 'name' | 'group' | 'boxes' | 'seats' | 'chairs' | 'bounds' | 'music' | 'rack'>;
 /** O que cada salão recebe para se montar. */
-export interface Kit { g: THREE.Group; b: Builder; boxes: Box[]; seats: Seat[]; common: Common; solid(x: number, z: number, w: number, d: number): unknown; lampOf(half: [number, number], color: string, y: number, tubes: number): Lamp; lampLen: number; lampY: number; shadowSize: number }
+export interface Kit { /** Põe uma cadeira solta; `make` a constrói na origem, de frente para +z. */ chair(make: (b: Builder) => void, x: number, z: number, yaw: number): void; g: THREE.Group; b: Builder; boxes: Box[]; seats: Seat[]; common: Common; solid(x: number, z: number, w: number, d: number): unknown; lampOf(half: [number, number], color: string, y: number, tubes: number): Lamp; lampLen: number; lampY: number; shadowSize: number }
 export const X = 5.4, Z = 4.4;
 
 export const glowTex = () => tex(canvas(128, 128, (c) => { const g = c.createRadialGradient(64, 64, 4, 64, 64, 63); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.4, 'rgba(255,255,255,.28)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); }), null);

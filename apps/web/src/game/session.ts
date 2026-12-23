@@ -1,7 +1,7 @@
 /** Sessões de jogo. Local e online expõem a mesma interface e tocam a mesma linha do tempo física. */
 import { TABLES, sampleTrack, simulate, strike, minElevation, rng, type BallPos, type Key, type SimEvent, type Stand } from '@krsk/physics';
 import { LEVELS, MODULES, Match, POWERS, cueSetup, modsOf, teamOf, type BotMove, type DecisionOpt, type Intent, type Level, type MatchPublic, type MatchSettings, type PowerId, type ShotRecord } from '@krsk/rules';
-import type { Fx, Look, Pose, RoomPublic, ServerMsg, Stroke } from '@krsk/protocol';
+import { DEFAULT_LOOK, type Fx, type Look, type Pose, type RoomPublic, type ServerMsg, type Stroke } from '@krsk/protocol';
 import { net } from '../core/net.ts';
 
 export interface Note { lines: string[]; foul: boolean; seat: number }
@@ -131,9 +131,16 @@ export class OnlineSession extends Session {
   chalk(color: number) { net.send('chalk', { c: color }); }
   spill(x: number, z: number, a: number) { net.send('spill', { x, z, a }); }
   wipe(x: number, z: number) { net.send('wipe', { x, z }); }
-  private keep(e: Fx) { if (e.i === undefined) return; if (e.k === 'por') this.stuff.set(e.i, e); else this.stuff.delete(e.i); }
+  /** Cadeiras que alguém tirou do lugar neste salão. */ chairs = new Map<number, Fx>(); private chairsAt = -1;
+  private keep(e: Fx) { if (e.i === undefined) return; if (e.k === 'cadeira') { const r = this.room?.settings.room ?? -1; if (r !== this.chairsAt) { this.chairs.clear(); this.chairsAt = r; } if (!e.d) this.chairs.set(e.i, e); return; } if (e.k === 'por') this.stuff.set(e.i, e); else this.stuff.delete(e.i); }
   override fx(e: Fx) { this.keep(e); net.send('fx', { e }); }
   override draw(s?: Stroke) { if (s) this.strokes.push(s); else this.strokes = []; net.send('quadro', { s }); }
 }
-export const botLook = (l: Level, base: Look): Look => ({ ...base, name: LEVELS[l].name, ...(l === 'facil' ? { sex: 0, hair: 6, beard: 1, skin: 3, top: 0, topC: 5, build: 0.85, pants: 0, glasses: 0, hairC: 1, jacketC: 3, head: 1 } : l === 'medio' ? { sex: 1, hair: 4, beard: 0, skin: 1, top: 1, topC: 7, build: 0.45, pants: 1, glasses: 2, hairC: 6, head: 2, height: 0.94 } : { sex: 0, hair: 1, beard: 2, skin: 5, top: 2, topC: 1, jacketC: 2, build: 0.35, pants: 1, glasses: 0, hairC: 7, head: 3, height: 1.04 }), glove: l === 'dificil' ? 1 : 0, cueBody: l === 'dificil' ? 3 : 0 });
+/** Os três da casa. Começam do padrão, e não do personagem de quem joga, para serem sempre os mesmos. */
+const TURMA: Record<Level, Partial<Look>> = {
+  facil: { hair: 9, beard: 5, brow: 2, skin: 2, eye: 0, hairC: 0, top: 3, jacketC: 1, pants: 0, pantsC: 1, shoes: 0, shoesC: 2, pierce: 4, metal: 1, ear: 1, watch: 0, build: 0.95, head: 1, height: 0.94 },
+  medio: { hair: 8, beard: 4, brow: 1, skin: 2, eye: 0, hairC: 1, top: 0, topC: 4, pants: 0, pantsC: 4, shoes: 0, shoesC: 0, pierce: 1, metal: 0, ear: 2, neck: 2, mark: 3, watch: 0, build: 0.12, head: 2, height: 1.05, cueBody: 1 },
+  dificil: { hair: 7, beard: 0, brow: 2, skin: 4, eye: 0, hairC: 0, top: 0, topC: 1, pants: 1, pantsC: 1, shoes: 0, shoesC: 2, metal: 1, ear: 1, neck: 2, watch: 2, build: 0, head: 2, height: 1.06, glove: 1, cueBody: 3 },
+};
+export const botLook = (l: Level): Look => ({ ...DEFAULT_LOOK, ...TURMA[l], name: LEVELS[l].name });
 export { teamOf, rng };

@@ -2,7 +2,7 @@
 import { POOL9, SNOOKER12, type BallPos, type Key, type SimEvent, type Stand } from '@krsk/physics';
 import { MODES, ONLINE_MODES, POWER_IDS, type DecisionOpt, type GameState, type MatchPublic, type Mode, type PowerId, type ShotRecord } from '@krsk/rules';
 
-export const PROTOCOL = 5;
+export const PROTOCOL = 6;
 export const MAX_MSG = 4096;
 export const MAX_REPLAY = 64 * 1024;
 
@@ -29,8 +29,8 @@ const tryV = <T>(v: V<T>, x: unknown): T | null => { try { return v(x); } catch 
 
 // ---- personagem ----
 export const LOOK_OPTS = {
-  sex: 2, head: 4, hair: 7, beard: 4, brow: 3, glasses: 3, top: 3, pants: 2, shoes: 2, watch: 4, glove: 3, cueBody: 8, cueWrap: 6,
-  hat: 7, neck: 4, ear: 3, lens: 3, mark: 4, pattern: 6, tattoo: 3,
+  sex: 2, head: 4, hair: 10, beard: 6, brow: 3, glasses: 3, top: 4, pants: 2, shoes: 2, watch: 4, glove: 3, cueBody: 8, cueWrap: 6,
+  hat: 7, neck: 4, ear: 3, lens: 3, mark: 4, pattern: 6, tattoo: 3, pierce: 5, metal: 2,
 } as const;
 export const LOOK_COLORS = ['skin', 'eye', 'hairC', 'topC', 'jacketC', 'pantsC', 'shoesC', 'patC', 'hatC'] as const;
 export const PALETTES: Record<(typeof LOOK_COLORS)[number], string[]> = {
@@ -45,12 +45,12 @@ export const PALETTES: Record<(typeof LOOK_COLORS)[number], string[]> = {
   hatC: ['#e8dcc0', '#17181c', '#5a3a22', '#7c1f22', '#1f4a36', '#28406b', '#6b6f73', '#d9601f'],
 };
 export type Look = { name: string; height: number; build: number; arms: number } & { -readonly [K in keyof typeof LOOK_OPTS]: number } & { [K in (typeof LOOK_COLORS)[number]]: number };
-export const DEFAULT_LOOK: Look = { name: 'Jogador', height: 1, build: 0.4, arms: 1, sex: 0, head: 0, hair: 1, beard: 0, brow: 1, glasses: 0, top: 2, pants: 0, shoes: 0, watch: 1, glove: 0, cueBody: 0, cueWrap: 0, skin: 2, eye: 0, hairC: 1, topC: 0, jacketC: 0, pantsC: 0, shoesC: 1, hat: 0, neck: 0, ear: 0, lens: 0, mark: 0, pattern: 0, tattoo: 0, patC: 0, hatC: 0 };
+export const DEFAULT_LOOK: Look = { name: 'Jogador', height: 1, build: 0.4, arms: 1, sex: 0, head: 0, hair: 1, beard: 0, brow: 1, glasses: 0, top: 2, pants: 0, shoes: 0, watch: 1, glove: 0, cueBody: 0, cueWrap: 0, skin: 2, eye: 0, hairC: 1, topC: 0, jacketC: 0, pantsC: 0, shoesC: 1, hat: 0, neck: 0, ear: 0, lens: 0, mark: 0, pattern: 0, tattoo: 0, pierce: 0, metal: 0, patC: 0, hatC: 0 };
 const lookShape: Shape = { name: str(18, 1), height: num(0.88, 1.12), build: num(0, 1), arms: num(0.95, 1.05) };
 for (const k in LOOK_OPTS) lookShape[k] = int(0, LOOK_OPTS[k as keyof typeof LOOK_OPTS] - 1);
 for (const k of LOOK_COLORS) lookShape[k] = int(0, PALETTES[k].length - 1);
 /** Opções criadas depois da primeira versão: personagens salvos antes delas entram com o padrão, em vez de se perderem. */
-for (const k of ['hat', 'neck', 'ear', 'lens', 'mark', 'pattern', 'tattoo', 'patC', 'hatC'] as const) { const v = lookShape[k]; lookShape[k] = (x) => v(x ?? DEFAULT_LOOK[k]); }
+for (const k of ['hat', 'neck', 'ear', 'lens', 'mark', 'pattern', 'tattoo', 'pierce', 'metal', 'patC', 'hatC'] as const) { const v = lookShape[k]; lookShape[k] = (x) => v(x ?? DEFAULT_LOOK[k]); }
 export const vLook = obj(lookShape) as unknown as V<Look>;
 export const parseLook = (x: unknown): Look | null => { const l = tryV(vLook, x); return l && { ...l, name: cleanName(l.name) || 'Jogador' }; };
 export const cleanName = (s: string) => s.normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 18);
@@ -83,7 +83,7 @@ export type Stroke = ReturnType<typeof vStroke>;
 export const MAX_STROKES = 220;
 /** Coisas do salão que todos veem na hora. `i`: qual objeto; `n`: tipo de bebida ou número da bola; `to`: lugar de quem recebe; `d`: tombou para dentro da mesa.
  * por: apoiou (ou empurrou) na madeira; tirar: pegou de volta; cair: soltou da mão ou derrubou; bola: apanhou do chão; servir: encheu o copo de alguém; limpar: varreu a sujeira. */
-export const vFx = obj({ k: one('por', 'tirar', 'cair', 'bola', 'servir', 'limpar'), i: opt(int(0, 2 ** 31)), n: opt(int(0, 15)), to: opt(int(0, 15)), f: opt(num(0, 1)), x: opt(num(-15, 15)), y: opt(num(-1, 3)), z: opt(num(-15, 15)), vx: opt(num(-6, 6)), vz: opt(num(-6, 6)), d: opt(bool) });
+export const vFx = obj({ k: one('por', 'tirar', 'cair', 'bola', 'servir', 'limpar', 'cadeira', 'atirar'), i: opt(int(0, 2 ** 31)), n: opt(int(0, 15)), to: opt(int(0, 15)), f: opt(num(0, 1)), x: opt(num(-15, 15)), y: opt(num(-1, 3)), z: opt(num(-15, 15)), vx: opt(num(-6, 6)), vy: opt(num(-6, 9)), vz: opt(num(-6, 6)), /** Para onde a cadeira olha; `d`: está sendo puxada. */ a: opt(num(-7, 7)), d: opt(bool) });
 export type Fx = ReturnType<typeof vFx>;
 /** Altura, raio no corpo e no gargalo, massa vazia e massa da bebida, na ordem de `DRINKS`. */
 const SIZE = [[0.228, 0.0305, 0.0135, 0.2, 0.3], [0.098, 0.034, 0.034, 0.12, 0.15], [0.072, 0.038, 0.038, 0.13, 0.08], [0.122, 0.033, 0.033, 0.03, 0.3], [0.205, 0.0315, 0.0145, 0.03, 0.4]];
@@ -93,7 +93,7 @@ export function standOf(e: { i?: number; n?: number; f?: number; x?: number; z?:
 /** Pose compacta: posição do corpo, olhar e dados do taco. */
 export const vPose = obj({
   s: one(...BODY), x: num(-15, 15), y: num(-1, 3), z: num(-15, 15), yaw: num(-7, 7), pitch: num(-1.6, 1.6), crouch: num(0, 1), sp: num(0, 6),
-  aim: opt(obj({ x: num(-3, 3), z: num(-2, 2), dir: num(-7, 7), elev: num(0, 1.45), pull: num(-0.2, 0.6), ox: num(-1, 1), oy: num(-1, 1), rest: bool })), g: opt(one(...GESTURES, 'giz', 'beber', 'pegar', 'apoiar', 'comer', 'brindar', 'churras', 'mexer', 'servir', 'catar')), l: opt(bool),
+  aim: opt(obj({ x: num(-3, 3), z: num(-2, 2), dir: num(-7, 7), elev: num(0, 1.45), pull: num(-0.2, 0.6), ox: num(-1, 1), oy: num(-1, 1), rest: bool })), g: opt(one(...GESTURES, 'giz', 'beber', 'pegar', 'apoiar', 'comer', 'brindar', 'churras', 'mexer', 'servir', 'catar', 'puxar', 'escorregar', 'atirar')), l: opt(bool),
   /** Ponto que a mão alcança em `mexer`: quadro, carrinho, máquina, pano ou bola no chão. */
   r: opt(obj({ x: num(-15, 15), y: num(-1, 3), z: num(-15, 15) })),
   /** Garrafa: na mão ou apoiada na tabela, e quanto resta. */

@@ -7,6 +7,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { DANCES, PALETTES, type Look, type Pose } from '@krsk/protocol';
 import { TABLES, type TableSpec } from '@krsk/physics';
 import { earPart, hatParts, lensPart, neckPart, skin, tuckHair } from './acessorios.ts';
+import { fadeColors, hairGeo, hood, piercing, rigid } from './cabelos.ts';
 import { splitGlove } from './luva.ts';
 import type { Prop } from './props.ts';
 import { VESSELS } from './copa.ts';
@@ -73,9 +74,15 @@ const SKIN: Record<number, string> = {
   11: 'float s=(abs(vB.x)-vB.y)*.707,a=atan(vB.z+.012,(abs(vB.x)+vB.y)*.707-1.122);float z=abs(fract(a*1.2732)-.5)*2.;float m=0.;m=max(m,step(abs(s+.565-.012*z),.005));m=max(m,step(abs(s+.535),.011-.016*(z-.4)));m=max(m,step(abs(s+.505+.012*z),.005));m=max(m,step(abs(s+.470),.012*(1.-z)));m=max(m,step(abs(s+.392-.008*z),.004)+step(abs(s+.372+.008*z),.004));diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.13,.16,.18),clamp(m,0.,1.)*.92);',
   12: 'float s=(abs(vB.x)-vB.y)*.707;float n=n3(vB*42.)+.55*n3(vB*95.);float l=abs(n);float m=smoothstep(.16,.10,l)+.55*smoothstep(.15,.4,n3(vB*26.+7.));m*=smoothstep(-.86,-.84,s)*smoothstep(-.33,-.345,s);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.15,.18,.20),clamp(m,0.,1.)*.88);',
 };
-function material(kind: Kind, color: string, rough: number, vc = false, gaze?: THREE.Vector3, mark = 0, pat = 0, patC = '#fff') {
+/** Barba rala desenhada na pele: 1 buço e queixo, 2 cavanhaque curto e fechado. */
+const STUB = (k: number) => `{float hR=.5+.5*n3(vB*vec3(1500.,520.,900.)),ax=abs(vB.x),fr=step(.045,vB.z);
+float bg=smoothstep(.0085,.004,abs(vB.y-(1.5795-ax*.26)))*smoothstep(.036,.027,ax);float qx=smoothstep(.0085,.004,abs(vB.y-1.5505))*smoothstep(.013,.007,ax);
+${k === 2 ? 'float an=length(vec2(ax/.032,(vB.y-1.5585)/.0265));float cv=smoothstep(1.12,.94,an)*smoothstep(.80,1.0,length(vec2(ax/.027,(vB.y-1.5655)/.0105)));bg=max(bg,cv);' : ''}
+float jw=smoothstep(1.585,1.55,vB.y-.6*max(0.,ax-.045))*smoothstep(1.505,1.53,vB.y)*${k === 2 ? '.34' : '.08'}*step(-.01,vB.z);
+float m=max(max(bg,qx)*fr*${k === 2 ? '.95' : '.44'},jw)*(.55+.6*hR);diffuseColor.rgb=mix(diffuseColor.rgb,uBc*.6,clamp(m,0.,.95));}`;
+function material(kind: Kind, color: string, rough: number, vc = false, gaze?: THREE.Vector3, mark = 0, pat = 0, patC = '#fff', stub = 0, stubC = '#000') {
   const m = new THREE.MeshStandardMaterial({ color, roughness: rough, vertexColors: vc, envMapIntensity: kind === 'pele' ? 0.8 : 0.9 });
-  const det = GFX.detail; m.customProgramCacheKey = () => `av${kind}${det}.${mark}.${pat}`;
+  const det = GFX.detail; m.customProgramCacheKey = () => `av${kind}${det}.${mark}.${pat}.${stub}`;
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=position;');
     const N3 = 'varying vec3 vB;float h3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z)*2.-1.;}\n';
@@ -85,6 +92,7 @@ function material(kind: Kind, color: string, rough: number, vc = false, gaze?: T
       diffuseColor.rgb*=1.+hK*${kind === 'cabelo' ? '.22' : kind === 'jeans' ? '.10' : kind === 'couro' ? '.06' : '.03'}*fd; ${kind === 'jeans' ? 'diffuseColor.rgb*=1.+.35*n3(vB*vec3(9.,4.,9.))*smoothstep(-.02,.09,vB.z);' : ''}}`);
     if (kind === 'pele') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight+=diffuseColor.rgb*vec3(.16,.035,.015)*pow(1.-abs(dot(normal,normalize(vViewPosition))),2.);\n#include <opaque_fragment>');
     if (mark && SKIN[mark]) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n{${SKIN[mark]}}`);
+    if (stub) { s.uniforms.uBc = { value: new THREE.Color(stubC) }; s.fragmentShader = s.fragmentShader.replace('varying vec3 vB;', 'varying vec3 vB;uniform vec3 uBc;').replace('#include <color_fragment>', '#include <color_fragment>\n' + STUB(stub)); }
     if (pat) { s.uniforms.uPc = { value: new THREE.Color(patC) }; s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n#define PATN ${pat}\nuniform vec3 uPc;`).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,uPc,pat(vB));').replace('void main() {', PAT + 'void main() {'); }
     if (kind === 'olho') {
       s.uniforms.uGz = { value: gaze };
@@ -114,9 +122,9 @@ const PINCH = { curl: [[0.153, 0.358, 0.706], [0.723, 0.513, -0.01], [0.669, 0.8
 export interface AimLine { cue: V; dir: number; elev: number; pull: number; ox: number; oy: number; rest: boolean }
 export interface AvatarInput { pos: V; yaw: number; pitch: number; crouch: number; speed: number; state: Pose['s']; aim: AimLine | null; gesture: Pose['g'] | undefined; hasCue: boolean; lookAt?: V | null; /** Quanto resta no que está na mão, e o que é (índice de `DRINKS`). */ bottle?: number | null; vessel?: number; /** Alvos da mão no mundo: puxador e garrafa, ou o ponto da tabela. */ reach?: V[] | null; /** Tontura, de 0 a 1. */ drunk?: number; /** O que se come é um espetinho. */ skewer?: boolean }
 /** Duração de cada gesto com objeto e o instante em que ele faz efeito. */
-export const ACTS = { giz: { dur: 3.3, at: 2.5 }, beber: { dur: 3, at: 1.9 }, pegar: { dur: 2.7, at: 1.15 }, apoiar: { dur: 1.2, at: 0.55 }, mexer: { dur: 1.5, at: 1.05 }, catar: { dur: 1.7, at: 0.8 }, servir: { dur: 2.2, at: 1.5 }, comer: { dur: 2.7, at: 1.6 }, brindar: { dur: 1.9, at: 0.7 }, churras: { dur: 1.8, at: 0.8 } } as const;
+export const ACTS = { giz: { dur: 3.3, at: 2.5 }, beber: { dur: 3, at: 1.9 }, pegar: { dur: 2.7, at: 1.15 }, apoiar: { dur: 1.2, at: 0.55 }, mexer: { dur: 1.5, at: 1.05 }, catar: { dur: 1.7, at: 0.8 }, servir: { dur: 2.2, at: 1.5 }, comer: { dur: 2.7, at: 1.6 }, brindar: { dur: 1.9, at: 0.7 }, escorregar: { dur: 2.5, at: 0.42 }, atirar: { dur: 0.9, at: 0.36 }, churras: { dur: 1.8, at: 0.8 } } as const;
 /** Gestos que ocupam a mão da garrafa por conta própria. */
-const HANDS = new Set<string>(['aceno', 'joinha', 'palmas', 'giz', 'comemorar', 'testa', 'bracos', 'silencio', 'chamar', 'reverencia', ...DANCES]), DANCE = new Set<string>(DANCES);
+const HANDS = new Set<string>(['aceno', 'joinha', 'palmas', 'giz', 'comemorar', 'testa', 'bracos', 'silencio', 'chamar', 'reverencia', 'atirar', ...DANCES]), DANCE = new Set<string>(DANCES);
 const ease = (t: number, a: number, b: number) => THREE.MathUtils.smoothstep(t, a, b);
 
 /** Onde o corpo fica para uma linha de mira. Compartilhado pela câmera em primeira pessoa e pelo avatar. */
@@ -143,25 +151,26 @@ export class Avatar {
     const lows: THREE.BufferGeometry[] = [];
     const low = (g: THREE.BufferGeometry, k: THREE.Color, pat = false) => { const v0 = g.attributes.color, N = g.attributes.position.count, a = new Float32Array(N * 3); for (let i = 0; i < N; i++) { a[i * 3] = k.r * (v0 ? v0.getX(i) : 1); a[i * 3 + 1] = k.g * (v0 ? v0.getY(i) : 1); a[i * 3 + 2] = k.b * (v0 ? v0.getZ(i) : 1); } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.setAttribute('aP', new THREE.BufferAttribute(new Float32Array(N).fill(pat ? 1 : 0), 1)); lows.push(g); return g; };
     const mesh = (g: THREE.BufferGeometry, mat: THREE.Material, head: boolean) => { const m = new THREE.SkinnedMesh(g, mat); m.bind(this.skel, new THREE.Matrix4()); m.receiveShadow = true; m.frustumCulled = false; this.group.add(m); this.meshes.push(m); if (head) this.headParts.push(m); return m; };
-    const done = new Map<string, THREE.BufferGeometry>(), acc = (g: THREE.BufferGeometry, color: string, rough: number, head: boolean, metal = 0, kind: Kind = 'liso') => { const m = material(kind, color, rough); m.metalness = metal; low(g.clone(), new THREE.Color(color)); mesh(g, m, head); };
+    const done = new Map<string, THREE.BufferGeometry>(), acc = (g: THREE.BufferGeometry, color: string, rough: number, head: boolean, metal = 0, kind: Kind = 'liso', lo?: THREE.BufferGeometry) => { const vc = !!g.attributes.color, m = material(kind, color, rough, vc); m.metalness = metal; low(lo ?? g.clone(), new THREE.Color(color)); mesh(g, m, head); };
     const add = (n: string, kind: Kind, color: string, rough: number, head = false, both = true, mark = 0) => {
       for (const suf of both || n.startsWith('eye') ? ['', '_lo'] : ['']) {
         const p = parts.get(n + suf) ?? (n.startsWith('eye') ? parts.get(n) : undefined); if (!p) continue;
         const cutG = look.glove && (n === 'hand' || n === 'glove') ? gloveOf('hand' + suf) : null, g = (cutG ? (n === 'glove' ? cutG.glove : cutG.skin) : p.geo).clone(), pt = /^top[01]/.test(n) && look.pattern > 0; if (!cutG) this.shape(g, p.pos, n); if (look.hat && n.startsWith('hair')) tuckHair(g.attributes.position.array as Float32Array); done.set(n + suf, g);
         if (suf) { low(g, new THREE.Color(n.startsWith('eye') ? '#d8d2c8' : color), pt); continue; }
-        mesh(g, material(kind, color, rough, !!g.attributes.color, this.gaze, mark, pt ? look.pattern : 0, c('patC')), head);
+        mesh(g, material(kind, color, rough, !!g.attributes.color, this.gaze, mark, pt ? look.pattern : 0, c('patC'), n === 'head' && look.beard > 3 ? look.beard - 3 : 0, c('hairC')), head);
       }
     };
     add('head', 'pele', c('skin'), 0.56, true, true, look.mark); add('eyeL', 'olho', c('eye'), 0.12, true, false); add('eyeR', 'olho', c('eye'), 0.12, true, false); add('hand', 'pele', c('skin'), 0.55);
-    add(`brow${look.brow}`, 'cabelo', c('hairC'), 0.7, true); if (look.beard) add(`beard${look.beard}`, 'cabelo', c('hairC'), 0.75, true);
-    if (look.hair === 6 && look.hat) add('hair6b', 'cabelo', c('hairC'), 0.55, true); else if (look.hair) { const cap = look.hair === 6; add(`hair${look.hair}`, cap ? 'sarja' : 'cabelo', cap ? c('jacketC') : c('hairC'), cap ? 0.85 : 0.5, true); if (look.hair === 4 && !look.hat) add('hair4b', 'cabelo', c('hairC'), 0.5, true); if (cap) add('hair6b', 'cabelo', c('hairC'), 0.55, true); }
+    add(`brow${look.brow}`, 'cabelo', c('hairC'), 0.7, true); if (look.beard && look.beard < 4) add(`beard${look.beard}`, 'cabelo', c('hairC'), 0.75, true);
+    if (look.hair === 6 && look.hat) add('hair6b', 'cabelo', c('hairC'), 0.55, true); else if (look.hair > 6) { const H = (lo: boolean) => { const h = hairGeo(look.hair, parts.get('hair1' + (lo ? '_lo' : ''))!.geo, lo), l = [h.under, h.locks].map((g) => { if (!g) return null; if (look.hat) { tuckHair(g.attributes.position.array as Float32Array); } return rigid(g, R.idx.head); }); return l; }, a = H(false), b = H(true); if (look.hair === 9) { const hc = new THREE.Color(c('hairC')), sk = new THREE.Color(c('skin')); acc(fadeColors(a[0]!, hc, sk), '#ffffff', 0.8, true, 0, 'cabelo', fadeColors(b[0]!, hc, sk)); } else a.forEach((g, i) => g && acc(g, c('hairC'), i ? 0.5 : 0.7, true, 0, look.hair === 7 ? 'liso' : 'cabelo', b[i]!)); } else if (look.hair) { const cap = look.hair === 6; add(`hair${look.hair}`, cap ? 'sarja' : 'cabelo', cap ? c('jacketC') : c('hairC'), cap ? 0.85 : 0.5, true); if (look.hair === 4 && !look.hat) add('hair4b', 'cabelo', c('hairC'), 0.5, true); if (cap) add('hair6b', 'cabelo', c('hairC'), 0.55, true); }
     if (look.glasses) { add(`glasses${look.glasses}`, 'liso', '#15120f', 0.3, true, false); if (look.lens) acc(skin(lensPart(look.glasses, done.get(`glasses${look.glasses}`)!), R.idx.head), look.lens === 1 ? '#0b0c0f' : '#8a3a12', 0.07, true, look.lens === 1 ? 0 : 0.35); }
-    if (look.top === 0) { add('top0', 'malha', c('topC'), 0.92); add('arms', 'pele', c('skin'), 0.56, false, true, look.tattoo ? 10 + look.tattoo : 0); } else { add('top1', 'camisa', c('topC'), 0.8); add('buttons1', 'liso', '#e9e2d2', 0.3, false, false); add('belt', 'couro', '#24160d', 0.5, false, false); add('buckle', 'liso', '#c5a862', 0.3, false, false); if (jacket) add('top2', 'couro', c('jacketC'), 0.52); }
+    if (look.top === 3) { add('top1', 'malha', c('jacketC'), 0.95); } else if (look.top === 0) { add('top0', 'malha', c('topC'), 0.92); add('arms', 'pele', c('skin'), 0.56, false, true, look.tattoo ? 10 + look.tattoo : 0); } else { add('top1', 'camisa', c('topC'), 0.8); add('buttons1', 'liso', '#e9e2d2', 0.3, false, false); add('belt', 'couro', '#24160d', 0.5, false, false); add('buckle', 'liso', '#c5a862', 0.3, false, false); if (jacket) add('top2', 'couro', c('jacketC'), 0.52); }
     add(`pants${look.pants}`, look.pants ? 'sarja' : 'jeans', c('pantsC'), 0.88); add(`shoes${look.shoes}`, 'couro', c('shoesC'), 0.5); add(`sole${look.shoes}`, 'liso', look.shoes ? '#1a1410' : '#e5e0d4', 0.7); add(`laces${look.shoes}`, 'liso', look.shoes ? '#1c1511' : '#eee9dd', 0.8, false, false);
     const W = [['#1f1610', '#d8c48a'], ['#aeb4b8', '#1b2a44'], ['#c9a03e', '#f1ead6']][look.watch - 1]; if (W) { add('watch', look.watch === 1 ? 'couro' : 'liso', W[0], look.watch === 1 ? 0.5 : 0.28, false, false); add('watchface', 'liso', W[1], 0.25, false, false); }
     const hat = hatParts(look.hat), band = look.hat === 5 ? c('patC') : '#1d1510'; if (hat) { const cloth: Kind = look.hat === 3 ? 'malha' : 'sarja'; acc(skin(hat.main, R.idx.head), c('hatC'), 0.88, true, 0, cloth); if (hat.trim) acc(skin(hat.trim, R.idx.head), look.hat === 6 ? c('hatC') : band, 0.7, true); }
-    const shirt = done.get(jacket ? 'top2_lo' : look.top ? 'top1_lo' : 'top0_lo'); if (look.neck && shirt) acc(skin(neckPart(look.neck, shirt), 0, shirt), look.neck === 1 ? '#d2a63c' : look.neck === 2 ? '#c4c9cc' : c('patC'), look.neck === 3 ? 0.95 : 0.25, false, look.neck === 3 ? 0 : 0.85, look.neck === 3 ? 'malha' : 'liso');
-    if (look.ear) acc(skin(earPart(look.ear, done.get('head')!), R.idx.head), '#d2a63c', 0.22, true, 0.85);
+    const shirt = done.get(jacket ? 'top2_lo' : look.top === 3 ? 'top1_lo' : look.top ? 'top1_lo' : 'top0_lo'); const fine = done.get(jacket ? 'top2' : look.top ? 'top1' : 'top0')!; if (look.neck && shirt) acc(skin(neckPart(look.neck, fine), 0, shirt), look.neck === 1 ? '#d2a63c' : look.neck === 2 ? '#c4c9cc' : c('patC'), look.neck === 3 ? 0.95 : 0.25, false, look.neck === 3 ? 0 : 0.85, look.neck === 3 ? 'malha' : 'liso');
+    if (look.top === 3 && shirt) { const k = hood(fine, done.get(`pants${look.pants}_lo`)!), bn = R.idx.chest; acc(rigid(k.cloth, bn).setIndex([...Array(k.cloth.attributes.position.count).keys()]), c('jacketC'), 0.95, false, 0, 'malha'); acc(rigid(k.hem, R.idx.hips), c('jacketC'), 0.95, false, 0, 'malha'); acc(rigid(k.cords, bn).setIndex([...Array(k.cords.attributes.position.count).keys()]), '#cfcac0', 0.8, false); }
+    const metal = look.metal ? '#cfd4d8' : '#d2a63c'; if (look.ear) acc(skin(earPart(look.ear, done.get('head')!), R.idx.head), metal, 0.22, true, 0.85); if (look.pierce) acc(skin(piercing(look.pierce, done.get('head')!), R.idx.head), metal, 0.2, true, 0.85);
     if (look.glove) add('glove', 'malha', look.glove === 2 ? '#c8962e' : '#15161a', 0.7);
     // Corpo leve fundido em uma peça: é o que se vê de longe e o que projeta a sombra sempre.
     const fg = mergeGeometries(lows, false)!; lows.forEach((g) => g.dispose()); const fm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, envMapIntensity: 0.85 }); this.farMat = fm;
@@ -177,13 +186,13 @@ export class Avatar {
     for (let i = 0; i < p.length; i += 3) {
       const x = p[i], y = p[i + 1], z = p[i + 2], ax = Math.abs(x), sx = Math.sign(x);
       if (head && y > 1.47) {
-        const jaw = bump(y - 1.555, 0.045) * clamp((z + 0.03) / 0.08, 0, 1), ck = bump(y - 1.6, 0.03) * bump(ax - 0.045, 0.03); let nx = x + sx * (J[0] * jaw * Math.min(1, ax / 0.03) + b * 0.010 * ck + b * 0.006 * jaw), ny = y + J[1] * bump(y - 1.53, 0.04) * clamp((z - 0.0) / 0.05, 0, 1), nz = z;
+        const jaw = bump(y - 1.555, 0.045) * clamp((z + 0.03) / 0.08, 0, 1), ck = bump(y - 1.6, 0.03) * bump(ax - 0.045, 0.03); let nx = x + sx * (J[0] * jaw * Math.min(1, ax / 0.03) + b * (b > 0 ? 0.017 : 0.012) * ck + b * (b > 0 ? 0.012 : 0.007) * jaw), ny = y + J[1] * bump(y - 1.53, 0.04) * clamp((z - 0.0) / 0.05, 0, 1), nz = z;
         const nose = bump(x, 0.016) * bump(y - 1.602, 0.022) * clamp((z - 0.075) / 0.02, 0, 1); nz += nose * J[2] * 1.4; if (L.head === 3) nx += sx * nose * 0.0025;
         if (f) { nx -= sx * 0.0045 * jaw; nz -= nose * 0.003 + 0.003 * bump(y - 1.657, 0.012) * clamp((z - 0.05) / 0.03, 0, 1); nz += 0.0016 * bump(y - 1.564, 0.012) * bump(x, 0.024) * clamp((z - 0.07) / 0.02, 0, 1); ny += 0.0015 * jaw; }
         p[i] = nx; p[i + 1] = ny; p[i + 2] = nz; continue;
       }
       if (/^(hand|glove|watch|shoes|sole|laces)/.test(name)) continue;
-      const tr = clamp((0.2 - ax) / 0.05, 0, 1) * (y > 0.8 ? 1 : 0), belly = tr * bump(y - 1.05, 0.16) * (z > 0 ? 1.5 : 0.6), grow = (name.startsWith('top2') ? 0.005 : 0) + b * (0.010 + 0.024 * belly) * (y < 0.16 ? 0.2 : 1); p[i] = x + n[i] * grow; p[i + 1] = y + n[i + 1] * grow * 0.3; p[i + 2] = z + n[i + 2] * grow;
+      const tr = clamp((0.2 - ax) / 0.05, 0, 1) * (y > 0.8 ? 1 : 0), belly = tr * bump(y - 1.05, 0.16) * (z > 0 ? 1.5 : 0.6), bw = b < 0 ? b * 3.4 : b, grow = (name.startsWith('top2') ? 0.005 : L.top === 3 && /^(top1|belt)/.test(name) ? 0.011 : 0) + (bw * 0.010 + (b > 0 ? b * 0.135 * belly : b * 0.062 * tr * bump(y - 0.95, 0.11))) * (y < 0.16 ? 0.2 : 1); p[i] = x + n[i] * grow; p[i + 1] = y + n[i + 1] * grow * 0.3; p[i + 2] = z + n[i + 2] * grow;
       if (f) { p[i] -= sx * tr * (0.016 * bump(y - 1.1, 0.09) - 0.010 * bump(y - 0.92, 0.09)); p[i] -= sx * 0.010 * clamp((ax - 0.12) / 0.06, 0, 1) * bump(y - 1.41, 0.07); p[i + 2] += 0.030 * bump(ax - 0.07, 0.05) * bump(y - 1.285, 0.05) * clamp((z - 0.02) / 0.05, 0, 1); }
     }
     g.attributes.position.needsUpdate = true;
@@ -312,6 +321,16 @@ export class Avatar {
     else if (g === 'bracos') { spine(-0.03, 0); headTo(I.pitch + 0.06, 0.05 * Math.sin(t * 2)); const c = this.at('chest').clone(); put(off, c.clone().add(v(-ox * 0.10, -0.05, 0.215)), v(-ox, 0.18, -0.25), v(0, 0.15, 1), v(ox, -0.75, 0.25), relaxed); put(main, c.clone().add(v(ox * 0.09, -0.115, 0.255)), v(ox, 0.06, -0.20), v(0, 0.2, 1), v(ms, -0.75, 0.25), relaxed); this.cueOn = false; }
     else if (g === 'silencio') { headTo(I.pitch + 0.04, 0); const m = this.at('head').clone().add(v(0, 0.012, 0.125).applyQuaternion(this.tq[this.i('head')])), d = v(-ox * 0.42, 0.90, -0.12).normalize(); put(off, m.addScaledVector(d, -0.165).add(v(0, 0.02, 0.012)), d, v(ox * 0.5, 0.1, 1), v(ox * 0.8, -1, 0), [[0.5, 0.6, 0.5], [0, 0.03, 0.02], ...fist.slice(2)]); }
     else if (g === 'chamar') { const c = 0.5 + 0.5 * Math.sin(t * 8.5); put(off, v(ox * 0.22, 1.20, 0.42), v(-ox * 0.08, 0.35, 1), v(ox * 0.1, -1, 0.3), v(ox * 0.6, -1, -0.4), [[0.1, 0.2, 0.1], [1.0 * c, 1.1 * c, 0.6 * c], [1.05 * c, 1.1 * c, 0.6 * c], [1.1 * c, 1.1 * c, 0.6 * c], [1.15 * c, 1.1 * c, 0.6 * c]]); headTo(I.pitch - 0.08 * c, 0); }
+    else if (g === 'escorregar') {
+      // os dois pés sobem na frente, senta no chão com as mãos atrás, e levanta devagar
+      const d = ease(t, 0.06, 0.44) * (1 - ease(t, 1.45, 2.3)), up = ease(t, 0, 0.18) * (1 - ease(t, 0.26, 0.48)), hy = cy + (0.15 - cy) * d; speed(30); this.cueOn = false; hips(v(0, hy, -0.12 * d)); spine(-0.42 * d - 0.35 * up, 0.10 * Math.sin(t * 7) * d); headTo(0.10 * d - 0.3 * up, 0.16 * Math.sin(t * 5) * d * ease(t, 0.6, 0.9)); feet(() => [0.05 * d, 0.42 * up + 0.015 * d, 0.66 * d + 0.12 * up, 0.2 * d]);
+      for (const s of S2_) { const c = this.at('uarm' + s).clone(), air = v(X(s) * 0.55, hy + 0.62, 0.05 + 0.1 * Math.sin(t * 20)), floor = v(X(s) * 0.33, 0.075, -0.50), hang = c.clone().add(v(X(s) * 0.10, -0.50, 0.08)), a = ease(t, 0.02, 0.18) * (1 - ease(t, 0.30, 0.48)), b = d * (1 - a), T = hang.lerp(floor, b).lerp(air, a); put(s, T, v(X(s) * (0.2 + 0.7 * a), -0.9 + 0.75 * b + 1.2 * a, 0.2 - 0.9 * b * (1 - a)), v(X(s) * 0.3, 0.6 + 0.4 * b, 0.6 * (1 - b)), v(X(s), 0.2, -1), relaxed.map((q) => q.map((r) => r * (1 - 0.7 * d)))); }
+    } else if (g === 'atirar') {
+      // arma o braço atrás da orelha e solta por cima do ombro
+      const a = ease(t, 0, 0.22), b = ease(t, 0.24, 0.42), c = ease(t, 0.52, 0.88), hang = this.at('uarm' + off).clone().add(v(ox * 0.10, -0.5, 0.08)), T = hang.clone().lerp(v(ox * 0.33, 1.63, -0.20), a).lerp(v(ox * 0.10, 1.40, 0.50), b).lerp(hang, c), d = v(ox * 0.05, -0.96, 0.18).lerp(v(ox * 0.1, 0.9, -0.45), a).lerp(v(0, -0.15, 1), b).lerp(v(ox * 0.05, -0.96, 0.18), c); speed(40); spine(0.03 - 0.10 * a * (1 - b) + 0.22 * b * (1 - c), ox * (0.38 * a * (1 - b) - 0.34 * b * (1 - c))); put(off, T, d, v(ox * 0.4, 0.5, -0.6 + 1.2 * b), v(ox, -0.4, -0.5), relaxed.map((q) => q.map((r) => r * (2.2 - 2 * b))));
+    } else if (g === 'puxar') {
+      const m = clamp(I.speed / 1, 0, 1); spine(0.16 + 0.05 * m, 0.05 * Math.sin(this.phase) * m); headTo(I.pitch * 0.7 + 0.08, 0); this.cueOn = false; const bag = I.bottle !== null && I.bottle !== undefined; for (const s of S2_) if (!bag || s === main) put(s, v(X(s) * 0.17, 0.955, 0.335), v(-X(s) * 0.25, -0.35, 1), v(X(s) * 0.15, 1, 0.35), v(X(s), -0.8, -0.5), fist.map((q, i) => (i ? q.map((r) => r * 0.75) : q)));
+    }
     else if (DANCE.has(g) && I.speed < 0.5) {
       this.cueOn = false; const w = Math.PI * 2;
       if (g === 'samba') { const b = t * w * 1.75, u = Math.sin(b); speed(26); hips(v(u * 0.055, cy - 0.03 + 0.012 * Math.cos(b * 2), 0)); spine(0.07, u * 0.30, -u * 0.10); headTo(0, -u * 0.10); feet((s, o) => [0.015 * X(s), 0.055 * Math.max(0, Math.cos(b + o)), 0.10 * Math.sin(b + o), 0.10 * Math.sin(b + o)]); for (const s of S2_) { const q = Math.sin(b + (s === 'L' ? 0 : Math.PI)); put(s, v(X(s) * (0.40 + 0.04 * q), 1.17 + 0.07 * q, 0.24 + 0.05 * q), v(X(s) * 0.55, 0.20 + 0.3 * q, 0.7), v(X(s) * 0.3, 1, -0.2), v(X(s), -0.7, -0.5), relaxed.map((c) => c.map((r) => r * 0.6))); } }

@@ -11,6 +11,8 @@ import { db } from '../core/store.ts';
 import { Balls3D, makeFood, makeChalk, makeCue, makeDust, makeRest, tintTip } from '../render/props.ts';
 import { makeVessel } from '../render/copa.ts';
 import { furnish, type Moveis } from '../render/moveis.ts';
+import { Arremesso } from './arremesso.ts';
+import { Cadeiras } from './cadeiras.ts';
 import { Copa } from './copa.ts';
 import { ACTS, Avatar, stance, type AimLine, type AvatarInput } from '../render/avatar.ts';
 import { disposeTree } from '../render/build.ts';
@@ -23,7 +25,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const lerpA = (a: number, b: number, f: number) => a + (((((b - a) % 6.28318) + 9.42478) % 6.28318) - 3.14159) * f;
 
 export class World {
-  eng: Engine; room!: Room; moveis!: Moveis; copa: Copa; table!: Table3D; balls!: Balls3D; tableId: TableId = 'pool9'; actors = new Map<number, Actor>(); private mirror: THREE.Object3D | null = null; streak = 0; clockMin = 1432; private ribbon: THREE.Mesh; private ghost: THREE.Mesh; private spin = new Map<number, THREE.Quaternion>(); neutral: THREE.Group; private root = new THREE.Group(); circle: THREE.Mesh; debug = false; private dbg: THREE.LineSegments; tl: Timeline | null = null;
+  eng: Engine; room!: Room; moveis!: Moveis; copa: Copa; cad: Cadeiras; tralha: Arremesso; table!: Table3D; balls!: Balls3D; tableId: TableId = 'pool9'; actors = new Map<number, Actor>(); private mirror: THREE.Object3D | null = null; streak = 0; clockMin = 1432; private ribbon: THREE.Mesh; private ghost: THREE.Mesh; private spin = new Map<number, THREE.Quaternion>(); neutral: THREE.Group; private root = new THREE.Group(); circle: THREE.Mesh; debug = false; private dbg: THREE.LineSegments; tl: Timeline | null = null;
   constructor(host: HTMLElement, q: Quality) {
     this.eng = new Engine(host, q); this.eng.scene.add(this.root);
     this.ribbon = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); this.ribbon.frustumCulled = false; this.ribbon.renderOrder = 2;
@@ -31,7 +33,7 @@ export class World {
     this.circle = new THREE.Mesh(new THREE.RingGeometry(0.147, 0.153, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#dfe9ff', transparent: true, opacity: 0.6, depthWrite: false })); this.circle.visible = false;
     this.dbg = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false, toneMapped: false })); this.dbg.frustumCulled = false; this.dbg.visible = false;
     this.neutral = new THREE.Group(); const a = new THREE.DirectionalLight('#fff', 2), b = new THREE.DirectionalLight('#dfe8ff', 0.8); a.position.set(1.5, 3, 2); b.position.set(-2, 1.5, 1); this.neutral.add(a, b, new THREE.HemisphereLight('#fff', '#998', 0.8)); this.neutral.visible = false;
-    this.copa = new Copa(this); this.eng.scene.add(this.ribbon, this.ghost, this.circle, this.dbg, this.neutral);
+    this.copa = new Copa(this); this.cad = new Cadeiras(this); this.tralha = new Arremesso(this); this.eng.scene.add(this.ribbon, this.ghost, this.circle, this.dbg, this.neutral);
   }
   private soft: THREE.Light[] = []; private frustum = new THREE.Frustum(); private pv = new THREE.Matrix4(); private ball = new THREE.Sphere(new THREE.Vector3(), 1.25); private empty = false; private mirN = 0; /** No editor o espelho é o assunto: fica ligado de qualquer distância, em todo quadro. */ studio = false; private doorA = 0;
   get spec() { return TABLES[this.tableId]; }
@@ -40,7 +42,7 @@ export class World {
   load(roomId: number, tableId: TableId, force = false) {
     if (!force && this.room?.id === roomId && this.tableId === tableId) return;
     if (this.room) { this.balls.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshPhysicalMaterial; if (m?.envMap) m.envMap = null; }); for (const l of this.room.lights) { l.removeFromParent(); (l as THREE.SpotLight).shadow?.map?.dispose(); l.dispose(); } if (this.mirror) { (this.mirror.userData.r as Reflector | undefined)?.dispose(); disposeTree(this.mirror); } disposeTree(this.root); this.root = new THREE.Group(); this.eng.scene.add(this.root); }
-    this.tableId = tableId; const S = this.spec, q = this.eng.q; this.room = buildRoom(roomId, Math.max(256, q.shadow), S.height, tableId === 'snooker12'); this.moveis = furnish(this.room); this.copa.clear(); this.room.group.traverse((o) => { o.renderOrder = (o as THREE.Mesh).isMesh ? ((o as THREE.Mesh).material as THREE.ShaderMaterial).isShaderMaterial ? 3 : 1 : 0; }); ballStyle.smooth = db.set.balls === 'salao' ? !!this.room.smooth : db.set.balls === 'lisas'; this.table = new Table3D(S, this.room.table); this.balls = new Balls3D(S, this.room.lamp, this.room.table.cloth, this.table.tray, q.detail);
+    this.tableId = tableId; const S = this.spec, q = this.eng.q; this.room = buildRoom(roomId, Math.max(256, q.shadow), S.height, tableId === 'snooker12'); this.moveis = furnish(this.room); this.cad.load(); this.tralha.clear(); this.copa.clear(); this.room.group.traverse((o) => { o.renderOrder = (o as THREE.Mesh).isMesh ? ((o as THREE.Mesh).material as THREE.ShaderMaterial).isShaderMaterial ? 3 : 1 : 0; }); ballStyle.smooth = db.set.balls === 'salao' ? !!this.room.smooth : db.set.balls === 'lisas'; this.table = new Table3D(S, this.room.table); this.balls = new Balls3D(S, this.room.lamp, this.room.table.cloth, this.table.tray, q.detail);
     this.soft = this.room.lights.slice(1, -1); setRoomLights(this.soft); this.root.add(this.room.group, this.room.key, this.room.lights[this.room.lights.length - 1], this.room.key.target, this.table.group, this.balls.group); this.eng.r.toneMappingExposure = this.room.exposure * 1.15; this.ghost.scale.setScalar(S.ballRadius); this.circle.position.y = S.height + 0.001;
     this.eng.light(S.height, this.table.group, this.balls.group, [...this.actors.values()].flatMap((a): THREE.Object3D[] => [a.av.group, a.cue]).concat(this.ribbon, this.circle)); this.makeMirror();
   }
@@ -96,7 +98,8 @@ export class World {
   /** Atualiza os avatares que não são o jogador local. */
   updateRemote(id: number, a: Actor, dt: number) {
     const I = a.inp, w = a.want, f = 1 - Math.exp(-11 * dt);
-    if (a.path.length) { const t = a.path[0], d = t.clone().sub(I.pos).setY(0), l = d.length(), sp = 1.65; I.speed = sp; I.state = 'livre'; I.aim = null; I.yaw = lerpA(I.yaw, Math.atan2(d.x, d.z), 1 - Math.exp(-9 * dt)); if (l < sp * dt + 0.02) { I.pos.copy(t); a.path.shift(); } else I.pos.addScaledVector(d, (sp * dt) / l); }
+    if (a.path.length && I.gesture === 'escorregar') I.speed = 0;
+    else if (a.path.length) { const t = a.path[0], d = t.clone().sub(I.pos).setY(0), l = d.length(), sp = 1.65; I.speed = sp; I.state = 'livre'; I.aim = null; I.yaw = lerpA(I.yaw, Math.atan2(d.x, d.z), 1 - Math.exp(-9 * dt)); if (l < sp * dt + 0.02) { I.pos.copy(t); a.path.shift(); } else I.pos.addScaledVector(d, (sp * dt) / l); }
     else if (w) {
       const target = V(w.x, w.y, w.z), d = I.pos.distanceTo(target); if (w.aim) { /* a mira define o lugar */ } else if (d > 4) I.pos.copy(target); else if (d > 0.4 && this.crosses(I.pos, target, -0.02)) { let left = Math.max(3.2, d * 3) * dt; for (const q of this.route(I.pos, target)) { const s = I.pos.distanceTo(q); if (s >= left) { I.pos.lerp(q, left / s); break; } I.pos.copy(q); left -= s; } } else I.pos.lerp(target, f); I.speed += (w.sp - I.speed) * f; I.yaw = lerpA(I.yaw, w.yaw, f); I.pitch += (w.pitch - I.pitch) * f; I.crouch += (w.crouch - I.crouch) * f; I.state = w.s; I.gesture = w.g; a.beer = w.b ? { ...w.b } : null; a.r = w.r ? V(w.r.x, w.r.y, w.r.z) : null; I.drunk = w.d ?? 0; I.skewer = !!w.c; a.rubC = w.k ?? 0; a.av.lefty = !!w.l;
       if (w.aim) { const n = this.aimOf(w.aim); if (I.aim) { const o = I.aim; o.cue.copy(n.cue); o.dir = lerpA(o.dir, n.dir, f); o.elev += (n.elev - o.elev) * f; if (!a.strike) o.pull += (n.pull - o.pull) * (1 - Math.exp(-20 * dt)); o.ox += (n.ox - o.ox) * f; o.oy += (n.oy - o.oy) * f; } else I.aim = n; } else if (!a.strike) I.aim = null;

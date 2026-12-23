@@ -63,7 +63,11 @@ export class BeerBar {
   }
   /** Abre a mão e pronto. O que é de vidro não volta. */
   letGo() {
-    const a = this.self, p = this.p, b = a?.beer; if (!a || !b) return this.hint('Não tem nada na sua mão para soltar.'); if (p.act && p.act.g !== 'beber') return; p.stopAct(); const f = V(Math.sin(p.yaw), 0, Math.cos(p.yaw)), at = a.av.bottlePos?.clone() ?? p.pos.clone().addScaledVector(f, 0.35).setY(p.pos.y + 1.1), e = { k: 'cair' as const, n: b.k, f: b.f, x: at.x, y: at.y, z: at.z, vx: p.vel.x + f.x * 0.35, vz: p.vel.z + f.z * 0.35 };
+    const p = this.p; if (!this.inHand) return this.hint('Não tem nada na sua mão para soltar.'); if (p.act && p.act.g !== 'beber') return; p.stopAct(); this.spill();
+  }
+  /** O que está na mão vai para o chão, com a velocidade de quem segurava. */
+  spill() {
+    const a = this.self, p = this.p, b = a?.beer; if (!a || !b) return; const f = V(Math.sin(p.yaw), 0, Math.cos(p.yaw)), at = a.av.bottlePos?.clone() ?? p.pos.clone().addScaledVector(f, 0.35).setY(p.pos.y + 1.1), e = { k: 'cair' as const, n: b.k, f: b.f, x: at.x, y: at.y, z: at.z, vx: p.vel.x + f.x * 0.35, vz: p.vel.z + f.z * 0.35 };
     a.beer = null; this.w.copa.fall(e, true); this.w.copa.send(e);
   }
 }

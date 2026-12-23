@@ -4,21 +4,24 @@ import { rng } from '@krsk/physics';
 import { Builder, freshRoom, matte as std, type V3 } from './build.ts';
 import { canvas, hydraulic, label, plaster, planks, tex, wood } from './tex.ts';
 import type { Lamp } from './props.ts';
-import { X, Z, ROOM_NAMES, board, bottles, cueRack, snackPlate, frame, frameEdge, fridge, halo, keyLight, lampBody, poster, shell, wallClock, type Box, type Common, type Room, type Seat } from './salao.ts';
-import { zumm } from './lugares.ts';
+import { X, Z, ROOM_NAMES, board, bottles, cueRack, snackPlate, frame, frameEdge, fridge, halo, keyLight, lampBody, poster, shell, wallClock, type Box, type Chair, type Common, type Kit, type Room, type Seat } from './salao.ts';
+import { foldChair, zumm } from './lugares.ts';
 import { partsSeals } from './partsSeals.ts';
 
 export { ROOM_NAMES } from './salao.ts';
 export type { BoardData, Box, Fridge, Room, Seat } from './salao.ts';
 
 export function buildRoom(id: number, shadowSize: number, tableTop: number, snooker: boolean): Room {
-  freshRoom(); const g = new THREE.Group(), boxes: Box[] = [], seats: Seat[] = [], b = new Builder();
-  const common: Common = { id, name: ROOM_NAMES[id], group: g, boxes, seats, bounds: { x0: -X + 0.25, x1: X - 0.25, z0: -Z + 0.25, z1: Z - 0.25 }, music: new THREE.Vector3(), rack: new THREE.Vector3() };
+  freshRoom(); const g = new THREE.Group(), boxes: Box[] = [], seats: Seat[] = [], chairs: Chair[] = [], b = new Builder();
+  const common: Common = { id, name: ROOM_NAMES[id], group: g, boxes, seats, chairs, bounds: { x0: -X + 0.25, x1: X - 0.25, z0: -Z + 0.25, z1: Z - 0.25 }, music: new THREE.Vector3(), rack: new THREE.Vector3() };
   const solid = (x: number, z: number, w: number, d: number) => boxes.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 });
   const lampLen = snooker ? 1.25 : 0.95, lampY = tableTop + 0.93;
   const lampOf = (half: [number, number], color: string, y: number, tubes: number): Lamp => ({ pos: new THREE.Vector3(0, y, 0), half: new THREE.Vector2(...half), color: new THREE.Color(color), tubes });
 
-  const made = id === 0 ? ultimaFicha() : id === 1 ? cobertura() : id === 2 ? clube() : (id === 3 ? partsSeals : zumm)({ g, b, boxes, seats, common, solid, lampOf, lampLen, lampY, shadowSize });
+  const chair: Kit['chair'] = (make, x, z, yaw) => { const cb = new Builder(); make(cb); const m = cb.build(), box = { x0: x - 0.21, x1: x + 0.21, z0: z - 0.21, z1: z + 0.21 }, seat = { x, y: 0.45, z, yaw }; m.position.set(x, 0, z); m.rotation.y = yaw; g.add(m); boxes.push(box); seats.push(seat); chairs.push({ g: m, x, z, yaw, y: 0.45, home: [x, z, yaw], box, seat }); };
+  const made = id === 0 ? ultimaFicha() : id === 1 ? cobertura() : id === 2 ? clube() : (id === 3 ? partsSeals : zumm)({ chair, g, b, boxes, seats, common, solid, lampOf, lampLen, lampY, shadowSize });
+  // estes dois só tinham sofá e poltrona presos: ganham duas cadeiras de abrir
+  for (const [x, z, yaw] of (id === 1 ? [[4.95, -1.6, -Math.PI / 2], [4.95, 0.6, -Math.PI / 2]] : id === 2 ? [[1.2, -3.95, 0], [1.85, -3.95, 0]] : []) as [number, number, number][]) chair((c) => foldChair(c, std({ color: '#7d4c2a', roughness: 0.6 }), 0, 0, 0), x, z, yaw);
   if (snooker && id !== 3) { made.key.angle = 1.26; made.key.penumbra = 0.55; made.key.intensity *= 1.45; made.key.decay = 1.35; }
   return made;
 
@@ -40,7 +43,7 @@ export function buildRoom(id: number, shadowSize: number, tableTop: number, snoo
     const cafe = (x: number, z: number, yaw: number) => {
       b.box(yellow, [0.68, 0.022, 0.68], [x, 0.72, z], [0, yaw, 0], 0.008); for (const [i, j] of [[-1, -1], [1, 1], [-1, 1], [1, -1]]) b.cyl(steel, 0.011, 0.011, 0.76, [x + i * 0.24, 0.36, z + j * 0.24], [j * 0.16, 0, -i * 0.16], 8); solid(x, z, 0.72, 0.72);
       bottles(b, Math.round(x * 10 + 99), 0.731, x - 0.1, x + 0.12, z); b.cyl(std({ color: '#d9e4e0', roughness: 0.05, transparent: true, opacity: 0.35 }), 0.028, 0.022, 0.09, [x + 0.2, 0.776, z + 0.16]);
-      for (const s of [-1, 1]) { const cz = z + s * 0.62; b.box(yellow, [0.4, 0.02, 0.38], [x, 0.45, cz], [0, 0, 0], 0.008); b.box(yellow, [0.4, 0.2, 0.018], [x, 0.78, cz + s * 0.2], [s * -0.12, 0, 0], 0.008); for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.cyl(steel, 0.01, 0.01, j === s ? 0.86 : 0.45, [x + i * 0.18, j === s ? 0.43 : 0.225, cz + j * 0.17], [0, 0, 0], 8); solid(x, cz, 0.42, 0.42); seats.push({ x, y: 0.46, z: cz, yaw: s > 0 ? Math.PI : 0 }); }
+      for (const s of [-1, 1]) chair((c) => { c.box(yellow, [0.4, 0.02, 0.38], [0, 0.45, 0], [0, 0, 0], 0.008); c.box(yellow, [0.4, 0.2, 0.018], [0, 0.78, -0.2], [-0.12, 0, 0], 0.008); for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) c.cyl(steel, 0.01, 0.01, j < 0 ? 0.86 : 0.45, [i * 0.18, j < 0 ? 0.43 : 0.225, j * 0.17], [0, 0, 0], 8); }, x, z + s * 0.62, s > 0 ? Math.PI : 0);
     };
     cafe(4.55, -1.2, 0); cafe(4.55, 1.5, 0);
     // caixas de cerveja, rádio

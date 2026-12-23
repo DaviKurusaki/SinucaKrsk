@@ -25,6 +25,7 @@ npm run dev
 | C, E | Agachar, interagir (sentar, espelho, música, relógio, geladeira, carrinho, apoiar, brindar, servir, petisco, churrasqueira, quadro, pelúcias, limpar) |
 | G, J | Passar giz, trocar a cor do giz (azul, branco, verde, vinho) |
 | H, O | Beber, soltar o que está na mão |
+| Y | Atirar tralha para onde você olha (ou a bebida que estiver na mão) |
 | Botão direito ou Espaço | Entrar e sair da mira |
 | Mouse, Shift | Mirar, mira fina |
 | C na mira | Levantar o taco: salto, massé, normal |
@@ -45,6 +46,10 @@ npm run dev
 **Derrubar:** se o taco encostar numa garrafa enquanto você mira, ela cai: no chão, onde quebra e suja, ou no pano, onde faz poça. A poça freia as bolas por oito tacadas, ou até alguém secar com E. A bola também derruba: uma tacada saltada que acerte a garrafa em cheio a joga no chão, e a bola desvia. A tecla O solta o que está na mão.
 
 **Tontura:** da segunda cerveja em diante a mira começa a balançar sozinha. Shift segura a mão; água, petisco, espetinho e tempo aliviam, e uma xícara de café corta de vez. Dá para desligar em Ajustes.
+
+**Atirar coisas:** de mãos vazias, quase sempre sai um giz do bolso, mas pode vir sapato, vassoura, pino de boliche, pato de borracha, chinelo, abacaxi ou frigideira. É só farra: as bolas não se mexem, e a mesa se limpa sozinha quando alguém mira. Acertar uma pessoa ou uma garrafa conta.
+
+**Cadeiras e chão molhado:** toda cadeira solta pode ser puxada, largada e usada em qualquer lugar do salão. Quem passa andando por uma poça escorrega e derruba o que tem na mão; devagar (Shift) ou agachado, passa.
 
 **Brinde e servir:** com uma bebida na mão, chegue perto de alguém. Dá para brindar com quem também tem a sua, ou servir um copo da sua garrafa a quem está de mãos vazias. O bot também bebe, brinda e aceita.
 
@@ -100,7 +105,7 @@ No Render, em **Environment**, troque `ALLOWED_ORIGINS` pelo endereço exato do 
 
 **Selo "Powered by Netlify":** a Netlify coloca esse selo por fora, ele não está no código. Para tirar: **Project configuration → General → Powered by Netlify badge**, desligue e salve.
 
-Um `git push` republica site e servidor. Quando o protocolo muda (agora é o 5), os dois precisam ser publicados juntos. Para voltar, use **Deploys → Publish deploy** no Netlify e **Rollback** no Render. Publicar o servidor encerra as salas abertas, porque elas ficam em memória.
+Um `git push` republica site e servidor. Quando o protocolo muda (agora é o 6), os dois precisam ser publicados juntos. Para voltar, use **Deploys → Publish deploy** no Netlify e **Rollback** no Render. Publicar o servidor encerra as salas abertas, porque elas ficam em memória.
 
 ## Limites dos planos gratuitos
 

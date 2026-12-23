@@ -10,7 +10,7 @@ import type { World } from './world.ts';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp, G = 9.8, UP = V(0, 1, 0);
 interface Drop { m: THREE.Group; n: number; f: number; p: THREE.Vector3; v: THREE.Vector3; w: THREE.Vector3; mine: boolean; t: number; /** Tombou para dentro: deita na tabela e derrama antes de rolar para fora. */ lay: { out: THREE.Vector3; wet: boolean } | null; rest: number }
-interface Mess { g: THREE.Group; p: THREE.Vector3; t: number }
+interface Mess { g: THREE.Group; p: THREE.Vector3; t: number; /** Raio da poça; zero para cacos secos. */ r: number }
 export interface FloorBall { n: number; m: THREE.Mesh; p: THREE.Vector3; v: THREE.Vector3; t: number; still: boolean }
 /** Distância mínima entre duas peças na madeira. */
 const GAP = 0.078;
@@ -52,13 +52,13 @@ export class Copa {
   }
   /** Marca o que já encosta no taco no começo da mira, para não cair do nada. */
   settle(l: AimLine) { const dx = Math.cos(l.dir), dz = Math.sin(l.dir); for (const q of this.items.values()) if (Math.abs((q.x - l.cue.x) * -dz + (q.z - l.cue.z) * dx) < 0.05) this.touching.add(q.i); }
-  private outward(x: number, z: number) { const S = this.w.spec; return Math.abs(z) - S.width / 2 > Math.abs(x) - S.length / 2 ? V(0, 0, Math.sign(z)) : V(Math.sign(x), 0, 0); }
+  outward(x: number, z: number) { const S = this.w.spec; return Math.abs(z) - S.width / 2 > Math.abs(x) - S.length / 2 ? V(0, 0, Math.sign(z)) : V(Math.sign(x), 0, 0); }
   topple(q: Stood, inside: boolean, push = V()) {
     this.items.delete(q.i); this.dirty = true; const v = this.outward(q.x, q.z).multiplyScalar(0.55 + Math.random() * 0.4).addScaledVector(push, 0.35); const e: Fx = { k: 'cair', i: q.i, n: q.n, f: q.f, x: q.x, y: this.w.H + this.w.spec.railTop, z: q.z, vx: v.x, vz: v.z, d: inside }; this.fall(e, true); this.send(e);
     if (inside && q.f > 0.02) this.hint(`${DRINKS[q.n].name} derramada no pano! A poça freia as bolas até secar.`.replace('Copo de cerveja derramada', 'Cerveja derramada').replace(/^(Café|Guaraná) derramada/, '$1 derramado')); else this.hint('Eita, derrubou!');
   }
   /** Algo começa a cair: da mão, com a velocidade de quem soltou, ou da madeira. */
-  fall(e: Fx, mine: boolean, up = 0) {
+  fall(e: Fx, mine: boolean, up = e.vy ?? 0) {
     const n = Math.min(VESSELS.length - 1, e.n ?? 0), f = e.f ?? 0, m = makeVessel(n), p = V(e.x, e.y, e.z), out = this.outward(p.x, p.z), v = V(e.vx, up, e.vz); m.userData.level(f); m.position.copy(p); this.root.add(m); const fromTable = e.i !== undefined;
     if (fromTable) { sound.play(VESSELS[n].glass ? 'vidro' : 'lata', p, 0.6, 0.9, 'passos'); }
     const ax = UP.clone().cross(v.lengthSq() > 0.01 ? v : out).normalize(); this.drops.push({ m, n, f, p, v, w: ax.multiplyScalar(fromTable ? 7 : 2 + Math.random() * 3), mine, t: 0, lay: e.d ? { out, wet: false } : null, rest: 0 });
@@ -87,8 +87,10 @@ export class Copa {
     d.m.position.copy(d.p).addScaledVector(UP.clone().applyQuaternion(q), d.p.y < floor + 0.2 ? -K.h / 2 : 0); return d.rest < 40;
   }
   private smash(d: Drop, y: number) { sound.play('quebra', d.p, 1, d.n === 0 ? 0.9 : 1.08, 'passos'); const g = new THREE.Group(), s = makeShards(d.n, Math.floor(d.p.x * 997 + d.p.z * 331) | 1); g.add(s); g.position.set(d.p.x, y, d.p.z); this.addMess(g, d.p); if (d.f > 0.02) { sound.play('liquido', d.p, 0.45, 1.1, 'passos', 20000, 0.12); this.stain(d.p.x, y, d.p.z, d.n, d.f); } }
-  private stain(x: number, y: number, z: number, n: number, f: number) { const m = makeStain(n === 2 ? '#1d0f07' : n === 4 ? '#3f4a50' : '#4f2f0c'), g = new THREE.Group(), r = 0.12 + 0.2 * Math.sqrt(f); m.scale.setScalar(r); g.add(m); g.position.set(x, y + 0.008, z); this.addMess(g, V(x, y, z)); }
-  private addMess(g: THREE.Group, p: THREE.Vector3) { this.root.add(g); this.mess.push({ g, p: p.clone(), t: 0 }); while (this.mess.length > 40) disposeTree(this.mess.shift()!.g); }
+  private stain(x: number, y: number, z: number, n: number, f: number) { const m = makeStain(n === 2 ? '#1d0f07' : n === 4 ? '#3f4a50' : '#4f2f0c'), g = new THREE.Group(), r = 0.12 + 0.2 * Math.sqrt(f); m.scale.setScalar(r); g.add(m); g.position.set(x, y + 0.008, z); this.addMess(g, V(x, y, z), r); }
+  private addMess(g: THREE.Group, p: THREE.Vector3, r = 0) { this.root.add(g); this.mess.push({ g, p: p.clone(), t: 0, r }); while (this.mess.length > 40) disposeTree(this.mess.shift()!.g); }
+  /** Poça debaixo do pé. */
+  slick(p: THREE.Vector3) { return this.mess.find((q) => q.r > 0 && q.t > 0.4 && q.t < 150 && Math.hypot(q.p.x - p.x, q.p.z - p.z) < q.r * 0.75 + 0.06) ?? null; }
   /** Sujeira ao alcance da vassoura. */
   nearMess(p: THREE.Vector3) { return this.mess.filter((q) => Math.hypot(q.p.x - p.x, q.p.z - p.z) < 1.1).sort((a, b) => a.p.distanceTo(p) - b.p.distanceTo(p))[0] ?? null; }
   sweepUp(x: number, z: number) { this.mess = this.mess.filter((q) => { if (Math.hypot(q.p.x - x, q.p.z - z) > 0.45) return true; disposeTree(q.g); return false; }); for (const d of this.drops) if (d.rest > 0 && Math.hypot(d.p.x - x, d.p.z - z) < 1) d.rest = 99; }
@@ -106,7 +108,7 @@ export class Copa {
   gather() { for (const n of [...this.balls.keys()]) this.pick(n, false); }
   /** A bola volta para a mesa: apanhada, ou recolocada pela regra. */
   pick(n: number, tell = true) { const b = this.balls.get(n); if (!b) return false; b.m.removeFromParent(); this.balls.delete(n); if (tell) this.send({ k: 'bola', n }); return true; }
-  private walls(p: THREE.Vector3, v: THREE.Vector3, R: number, table: boolean) {
+  walls(p: THREE.Vector3, v: THREE.Vector3, R: number, table: boolean) {
     const B = this.w.room.bounds, S = this.w.spec, e = 0.45, x0 = B.x0 - 0.2 + R, x1 = B.x1 + 0.2 - R, z0 = B.z0 - 0.2 + R, z1 = B.z1 + 0.2 - R; let hit = 0;
     if (p.x < x0 && v.x < 0) { p.x = x0; hit = -v.x; v.x *= -e; } if (p.x > x1 && v.x > 0) { p.x = x1; hit = v.x; v.x *= -e; } if (p.z < z0 && v.z < 0) { p.z = z0; hit = -v.z; v.z *= -e; } if (p.z > z1 && v.z > 0) { p.z = z1; hit = v.z; v.z *= -e; }
     const bx = table ? [...this.w.room.boxes, { x0: -S.length / 2 + 0.12, x1: S.length / 2 - 0.12, z0: -S.width / 2 + 0.12, z1: S.width / 2 - 0.12 }] : this.w.room.boxes;

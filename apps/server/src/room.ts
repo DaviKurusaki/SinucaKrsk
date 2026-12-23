@@ -18,7 +18,7 @@ export class Room {
   bytes = { in: 0, out: 0 }; created = Date.now(); emptySince = 0;
   private shotN = 0; private live: { tl: Timeline; start: number; sent: number; seq: number; ev: number; tracks: [number, Key[], number][]; msg: Extract<ServerMsg, { t: 'shot' }> } | null = null;
   private deadline = 0; private paused = 0; private timer: ReturnType<typeof setInterval>; private botAt = 0; private nextAt = 0; private lastRoom = '';
-  private chalk: Stroke[] = []; /** O que está apoiado na madeira da mesa. Cabe quanto a madeira couber; o teto só protege a memória. */ private copa = new Map<number, Fx>(); settings: RoomSettings; private cfg: RoomCfg;
+  private chalk: Stroke[] = []; /** O que está apoiado na madeira da mesa. Cabe quanto a madeira couber; o teto só protege a memória. */ private copa = new Map<number, Fx>(); /** Cadeiras fora do lugar, válidas só no salão em que foram movidas. */ private chairs = new Map<number, Fx>(); private chairsAt = -1; settings: RoomSettings; private cfg: RoomCfg;
   constructor(settings: RoomSettings, owner: Client, cfg: RoomCfg) {
     this.settings = settings; this.cfg = cfg; this.host = owner;
     this.timer = setInterval(() => this.tick(), cfg.tickMs);
@@ -61,7 +61,7 @@ export class Room {
   catchUp(c: Client) {
     for (const m of this.members) if (m.pose && m.c !== c) this.to(c, { t: 'pose', seat: m.seat, p: m.pose });
     if (this.chalk.length) for (let i = 0; i < this.chalk.length; i += 20) this.to(c, { t: 'quadro', s: this.chalk.slice(i, i + 20), all: i === 0 });
-    for (const e of this.copa.values()) this.to(c, { t: 'fx', seat: -1, e });
+    for (const e of [...this.copa.values(), ...(this.chairsAt === this.settings.room ? this.chairs.values() : [])]) this.to(c, { t: 'fx', seat: -1, e });
     if (!this.match) return;
     this.to(c, this.matchMsg());
     const L = this.live;
@@ -137,7 +137,8 @@ export class Room {
         return this.all({ t: 'quadro', s: [msg.s] }, c);
       case 'fx': {
         const e = msg.e; if (!this.ink(me)) return;
-        if (e.k === 'por' && e.i !== undefined && (this.copa.size < 500 || this.copa.has(e.i))) this.copa.set(e.i, e); else if (e.i !== undefined) this.copa.delete(e.i);
+        if (e.k === 'cadeira') { if (this.chairsAt !== this.settings.room) { this.chairs.clear(); this.chairsAt = this.settings.room; } if (e.i !== undefined && e.i < 64 && !e.d) this.chairs.set(e.i, e); }
+        else if (e.k === 'por' && e.i !== undefined && (this.copa.size < 500 || this.copa.has(e.i))) this.copa.set(e.i, e); else if (e.i !== undefined) this.copa.delete(e.i);
         return this.all({ t: 'fx', seat: me.seat, e }, c);
       }
       case 'spill': case 'wipe': {

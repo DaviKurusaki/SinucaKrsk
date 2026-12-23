@@ -204,6 +204,41 @@ test('quadro e máquina de pelúcias existem e funcionam nos cinco salões', asy
   expect(await page.evaluate(() => { const a = (window as Sk).__sk.app; a.world.load(0, a.world.tableId); a.lousa.sync(); const o = a.world.moveis.quadro.strokes.length; a.world.load(3, a.world.tableId); a.lousa.sync(); return [o, a.world.moveis.quadro.strokes.length]; })).toEqual([0, 1]); expect(errs).toEqual([]);
 });
 
+test('cadeira solta: puxar, sentar no lugar novo e largar, nos cinco salões', async ({ page }) => {
+  const errs = await solo(page);
+  const r = await page.evaluate(() => {
+    const k = (window as Sk).__sk, a = k.app, w = a.world, P = a.player, out: Sk[] = [];
+    for (let id = 0; id < 5; id++) {
+      w.load(id, w.tableId); a.startSolo('treino'); a.sc.close(); k.step(0.2, false); const c = w.cad.list[0], op = (t: string) => a.options().find((o: Sk) => o.t === t), e = w.cad.exit(c.x, c.z, c.yaw), x = c.x, z = c.z; P.pos.copy(e); P.yaw = Math.atan2(x - e.x, z - e.z); P.pitch = -0.6; k.step(0.3, false); op('Puxar a cadeira')?.f();
+      for (const y of [2.5, 1, 2]) { P.yaw += y; P.keys.add('frente'); k.step(1, false); P.keys.delete('frente'); } const S = w.spec, livre = !(Math.abs(c.x) < S.length / 2 + S.railWidth && Math.abs(c.z) < S.width / 2 + S.railWidth) && !w.room.boxes.some((b: Sk) => b !== c.box && c.x > b.x0 && c.x < b.x1 && c.z > b.z0 && c.z < b.z1), andou = Math.hypot(c.x - x, c.z - z) > 0.1;
+      op('Sentar aqui')?.f(); k.step(0.4, false); const sentou = P.state === 'sentado' && Math.hypot(P.pos.x - c.x, P.pos.z - c.z) < 0.3; P.stand(); k.step(0.2, false); out.push({ id, livre, andou, sentou, solta: w.cad.mine === -1, pe: P.state });
+    } return out;
+  });
+  expect(r).toEqual([0, 1, 2, 3, 4].map((id) => ({ id, livre: true, andou: true, sentou: true, solta: true, pe: 'livre' }))); expect(errs).toEqual([]);
+});
+
+test('poça: correndo escorrega e solta a garrafa; devagar passa', async ({ page }) => {
+  const errs = await solo(page);
+  const r = await page.evaluate(() => {
+    const k = (window as Sk).__sk, a = k.app, w = a.world, P = a.player; w.load(3, w.tableId); a.startSolo('treino'); a.sc.close(); const vai = (fino: boolean) => { w.copa.clear(); P.stopAct(); P.pos.set(-2.6, 0, 1.9); P.yaw = Math.PI / 2; a.self.beer = { k: 0, f: 1 }; w.copa.stain(-1.6, w.room.floor(-1.6, 1.9), 1.9, 0, 1); k.step(0.6, false); P.keys.add('frente'); if (fino) P.keys.add('fino'); let caiu = false; for (let i = 0; i < 90; i++) { k.step(0.03, false); caiu ||= P.act?.g === 'escorregar'; } P.keys.clear(); k.step(3, false); return { caiu, mao: !!a.self.beer, livre: !P.act }; };
+    return [vai(false), vai(true)];
+  });
+  expect(r).toEqual([{ caiu: true, mao: false, livre: true }, { caiu: false, mao: true, livre: true }]); expect(errs).toEqual([]);
+});
+
+test('tralha: cai na mesa sem mexer nas bolas, sai quando alguém mira, acerta o bot e derruba garrafa', async ({ page }) => {
+  const errs = await solo(page);
+  const r = await page.evaluate(() => {
+    const k = (window as Sk).__sk, a = k.app, w = a.world, P = a.player, T = w.tralha; w.load(3, w.tableId); a.startSolo('treino'); a.sc.close(); k.step(0.2, false); const olha = (x: number, y: number, z: number) => { for (let i = 0; i < 2; i++) { const e = w.eng.cam.position; P.yaw = Math.atan2(x - e.x, z - e.z); P.pitch = Math.atan2(y - e.y, Math.hypot(x - e.x, z - e.z)); k.step(0.03, false); } };
+    const bolas = JSON.stringify(a.session.m.g.balls), tipos = new Set<number>(); P.pos.set(-0.2, 0, 1.75); let n = 0; for (const [x, z] of [[-0.9, 0.1], [-0.35, 0.25], [0.25, 0.3], [0.45, -0.3]]) { olha(x, w.H, z); a.luck = () => 0.2 + 0.23 * n++; a.throwJunk(); tipos.add(a.junk); k.step(1.3, false); } k.step(2.5, false);
+    const naMesa = T.toys.filter((q: Sk) => q.on && q.still).length, iguais = JSON.stringify(a.session.m.g.balls) === bolas; P.pos.set(-2.2, 0, 0); P.toggleAim(); k.step(2.2, false); const limpa = P.state === 'mirando' && T.toys.every((q: Sk) => !q.on); P.leave();
+    a.sc.cfg.level = 'medio'; a.startLocal(true); a.sc.close(); k.step(0.2, false); w.copa.clear(); T.clear(); w.copa.put(0, 1, 0, 0.72); P.pos.set(0, 0, 2.1); k.step(0.1, false); olha(0, 0.95, 0.72); a.luck = () => 0.99; a.throwJunk(); k.step(1.6, false); const garrafas = w.copa.items.size, B = w.actors.get(1), hits: number[] = [], h = T.onHit; T.onHit = (s: number, by: number, q: number) => { hits.push(s); h(s, by, q); };
+    for (let j = 0; j < 4 && !hits.length; j++) { const q = B.inp.pos; P.pos.set(q.x * 0.55, 0, q.z + (q.z > 0 ? 1.1 : -1.1)); a.throwJunk(); for (let i = 0; i < 50; i++) { if (P.act?.g === 'atirar') { const e = w.eng.cam.position; P.yaw = Math.atan2(q.x - e.x, q.z - e.z); P.pitch = -0.2; } k.step(0.03, false); } }
+    return { tipos: tipos.size, naMesa, iguais, limpa, garrafas, acertou: hits[0], nome: B.name };
+  });
+  expect(r).toMatchObject({ iguais: true, limpa: true, garrafas: 0, acertou: 1, nome: 'Davi' }); expect(r.tipos).toBeGreaterThan(1); expect(r.naMesa).toBeGreaterThan(1); expect(errs).toEqual([]);
+});
+
 test('online: brinde, dança e churrasqueira chegam ao outro, e a quem entra depois', async ({ browser }) => {
   const { all, path } = await host(browser, 'Bola 8', 2); await ready(all); const [A, B] = all.map((o) => o.p);
   for (const p of [A, B]) await run(p, `__sk.app.world.load(3,__sk.app.world.tableId)`);

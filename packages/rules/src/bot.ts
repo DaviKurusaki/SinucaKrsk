@@ -5,9 +5,9 @@ import { factsOf, teamOf, type Call, type DecisionOpt, type GameState, type Inte
 
 export type Level = 'facil' | 'medio' | 'dificil';
 export const LEVELS: Record<Level, { name: string; ang: number; force: number; spins: boolean; top: number; defend: boolean }> = {
-  facil: { name: 'Zé do Balcão', ang: 0.017, force: 0.14, spins: false, top: 3, defend: false },
-  medio: { name: 'Dona Cida', ang: 0.0055, force: 0.07, spins: true, top: 5, defend: true },
-  dificil: { name: 'Seu Osvaldo', ang: 0.0022, force: 0.035, spins: true, top: 9, defend: true },
+  facil: { name: 'Thomas', ang: 0.017, force: 0.14, spins: false, top: 3, defend: false },
+  medio: { name: 'Davi', ang: 0.0055, force: 0.07, spins: true, top: 5, defend: true },
+  dificil: { name: 'José', ang: 0.0022, force: 0.035, spins: true, top: 9, defend: true },
 };
 export interface BotMove { place?: { x: number; z: number }; intent?: Intent; decision?: DecisionOpt; evals: number }
 interface Line { ball: number; pocket: number; dir: number; diff: number; dist: number; bank: boolean }
