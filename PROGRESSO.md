@@ -1,6 +1,6 @@
 # Progresso
 
-Atualizado em 22/12/2026.
+Atualizado em 23/12/2026.
 
 ## Funciona
 
@@ -21,7 +21,7 @@ Atualizado em 22/12/2026.
 - **Cinco salões**: três inventados e dois refeitos por fotos, Parts Seals (galpão inteiro pela planta: mesa vermelha sob telha azul, churrasqueira, Belina, ping-pong, fornos, serra, eixos) e Zumm (bar de neon, mesa azul, fachada no menu), placar de parede real, letreiro que reage à série, som espacial e música gerados por código
 - **Online:** salas por convite, código ou lista, senha, equipes, espectadores, chat, silenciar, expulsar, reconexão por 60 s, abandono, bot substituto
 - **Arcade, tacada da noite, "Eu faria melhor", replay em arquivo, desafios, laboratório por código, Desafio da Meia-Noite**
-- **Publicação:** Netlify, Vercel, Render, ZIP, CI e migração Supabase escritos. Nada foi publicado
+- **Publicação:** Netlify, Vercel, Render, ZIP, CI e migração Supabase escritos. No ar em sinucakrsk.netlify.app, com o servidor de salas no Render (protocolo 7). Banco Supabase não ligado
 
 ## Verificado
 
@@ -48,7 +48,7 @@ Ambiente dos testes: Chromium 153 sem janela, renderização por software (Swift
 ## Medidas
 
 - Transferência até o menu: 2,8 MB sem compressão, meta era 15 MB. ZIP com 1,7 MB
-- Cena após a otimização de 22/12/2026: 83 a 105 chamadas de desenho e 297 a 334 mil triângulos no médio (antes 158 a 224 e 381 a 425 mil), no mesmo ponto de cada salão
+- Cena após a otimização de 22/12/2026, antes de Parts Seals, Zumm, tralha e cadeiras (refazer a medida): 83 a 105 chamadas de desenho e 297 a 334 mil triângulos no médio (antes 158 a 224 e 381 a 425 mil), no mesmo ponto de cada salão
 - Tempo por quadro, só como comparação relativa por software, 1280×720, duas rodadas de cada versão no mesmo perfil. Médio: antes 530 a 742 ms, depois 437 a 703 ms. Econômico: antes 193 a 280 ms, depois 130 a 200 ms. A variação entre rodadas é grande; não converta em FPS
 - Física: abertura forte simulada em 50 a 110 ms nesta máquina
 - Rede: abertura com três pessoas na sala gera cerca de 340 KB no total
@@ -57,7 +57,7 @@ Ambiente dos testes: Chromium 153 sem janela, renderização por software (Swift
 ## Limitações conhecidas
 
 - Trajetórias não comparadas com mesa real. Parâmetros em `docs/FISICA.md`
-- Saltos desativados. Snooker sem bola livre e sem regra de "miss"
+- Snooker sem bola livre e sem regra de "miss"
 - Regras conferidas com a edição WPA de 15/09/2025 por resumo do documento, não artigo por artigo. As de snooker não foram conferidas na fonte
 - Captura do mouse testada só pelo modo de arraste, porque o navegador sem janela distorce o movimento capturado
 - Firefox e Safari não testados
@@ -69,4 +69,4 @@ Ambiente dos testes: Chromium 153 sem janela, renderização por software (Swift
 
 1. Jogar no Ryzen 5 1600 com RX 570, anotar F3 nos três perfis depois da otimização e ajustar o padrão se o médio ficar abaixo de 60 FPS
 2. Calibrar a força do gesto (`power` em `apps/web/src/game/player.ts`) com o seu mouse
-3. Publicar seguindo o README e testar com um amigo em outra rede
+3. Testar uma partida online com um amigo em outra rede
