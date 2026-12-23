@@ -7,6 +7,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { DANCES, PALETTES, type Look, type Pose } from '@krsk/protocol';
 import { TABLES, type TableSpec } from '@krsk/physics';
 import { earPart, hatParts, lensPart, neckPart, skin, tuckHair } from './acessorios.ts';
+import { splitGlove } from './luva.ts';
 import { BOTTLE, type Prop } from './props.ts';
 
 type V = THREE.Vector3; type Qt = THREE.Quaternion;
@@ -104,6 +105,10 @@ const basis = (d: V, s: V, out = new THREE.Quaternion()) => { _x.copy(d).normali
 const delta = (d0: V, s0: V, d1: V, s1: V) => basis(d1, s1).multiply(basis(d0, s0).invert());
 const RY = (a: number) => new THREE.Quaternion().setFromAxisAngle(UP, a), RX = (a: number) => new THREE.Quaternion().setFromAxisAngle(v(1, 0, 0), a);
 const clamp = THREE.MathUtils.clamp;
+const gloves = new Map<string, ReturnType<typeof splitGlove>>();
+const gloveOf = (n: string) => { let g = gloves.get(n); if (!g) gloves.set(n, (g = splitGlove(parts.get(n)!.geo, rig!.idx, (b) => rig!.rest[rig!.idx[b]].clone()))); return g; };
+/** Pinça do giz, medida na malha da mão: ângulos dos dedos, centro entre as polpas em relação ao punho, direção dos dedos e eixo polegar-indicador. */
+const PINCH = { curl: [[0.153, 0.358, 0.706], [0.723, 0.513, -0.01], [0.669, 0.852, 0.293], [1.3, 1.35, 0.8], [1.35, 1.4, 0.85]], spread: [0.447, 0.166, -0.238, -0.12, -0.05], c: v(0.03075, -0.11854, 0.03553), f: v(-0.60935, -0.79286, 0.00806), n: v(0.73783, -0.57072, -0.36039) };
 
 export interface AimLine { cue: V; dir: number; elev: number; pull: number; ox: number; oy: number; rest: boolean }
 export interface AvatarInput { pos: V; yaw: number; pitch: number; crouch: number; speed: number; state: Pose['s']; aim: AimLine | null; gesture: Pose['g'] | undefined; hasCue: boolean; lookAt?: V | null; /** Quanto resta na garrafa que está na mão. */ bottle?: number | null; /** Alvos da mão no mundo: puxador e garrafa, ou o ponto da tabela. */ reach?: V[] | null; /** Tontura, de 0 a 1. */ drunk?: number; /** O que se come é um espetinho. */ skewer?: boolean }
@@ -123,7 +128,7 @@ export function stance(spec: TableSpec, a: { x: number; z: number; dir: number }
 
 export class Avatar {
   group = new THREE.Group(); look: Look; meshes: THREE.SkinnedMesh[] = []; private bones: THREE.Bone[] = []; private skel!: THREE.Skeleton; private dq: Qt[] = []; private tq: Qt[] = []; private hipsOff = v(); private P: V[] = [];
-  private phase = Math.random() * 6; private t = Math.random() * 20; gaze = v(0, 0, 1); lefty = false; headParts: THREE.Mesh[] = []; self = false; private lodNow = -1; private far: THREE.SkinnedMesh | null = null; private farMat: THREE.Material | null = null; private shMat: THREE.Material | null = null; cueTip = v(); cueDir = v(0, 0, 1); cueOn = false; private gt = 0; private lastG: string | undefined; private fresh = true; chalkPos: V | null = null; chalkQ = new THREE.Quaternion(); /** Tempo esfregando o giz, ou -1. */ rub = -1; cueRoll = 0; bottlePos: V | null = null; bottleQ = new THREE.Quaternion(); /** Objeto pequeno na mão e o ponto onde o talco levanta pó. */ prop: { k: Prop; p: V; q: Qt } | null = null; puff: V | null = null; private held: { k: Prop; s: 'L' | 'R' } | null = null; get gestT() { return this.gt; } headPos = v(0, 1.62, 0);
+  private phase = Math.random() * 6; private t = Math.random() * 20; gaze = v(0, 0, 1); lefty = false; headParts: THREE.Mesh[] = []; self = false; private lodNow = -1; private far: THREE.SkinnedMesh | null = null; private farMat: THREE.Material | null = null; private shMat: THREE.Material | null = null; cueTip = v(); cueDir = v(0, 0, 1); cueOn = false; private gt = 0; private lastG: string | undefined; private fresh = true; chalkPos: V | null = null; chalkQ = new THREE.Quaternion(); /** Tempo esfregando o giz, ou -1. */ rub = -1; cueRoll = 0; bottlePos: V | null = null; bottleQ = new THREE.Quaternion(); /** Objeto pequeno na mão e o ponto onde o talco levanta pó. */ prop: { k: Prop; p: V; q: Qt } | null = null; puff: V | null = null; private cube: { s: 'L' | 'R'; at: V; q: Qt } | null = null; private held: { k: Prop; s: 'L' | 'R' } | null = null; get gestT() { return this.gt; } headPos = v(0, 1.62, 0);
   constructor(look: Look) { this.look = look; this.rebuild(look); }
 
   /** Monta as peças escolhidas sobre um esqueleto compartilhado. */
@@ -141,7 +146,7 @@ export class Avatar {
     const add = (n: string, kind: Kind, color: string, rough: number, head = false, both = true, mark = 0) => {
       for (const suf of both || n.startsWith('eye') ? ['', '_lo'] : ['']) {
         const p = parts.get(n + suf) ?? (n.startsWith('eye') ? parts.get(n) : undefined); if (!p) continue;
-        const g = p.geo.clone(), pt = /^top[01]/.test(n) && look.pattern > 0; this.shape(g, p.pos, n); if (look.hat && n.startsWith('hair')) tuckHair(g.attributes.position.array as Float32Array); done.set(n + suf, g);
+        const cutG = look.glove && (n === 'hand' || n === 'glove') ? gloveOf('hand' + suf) : null, g = (cutG ? (n === 'glove' ? cutG.glove : cutG.skin) : p.geo).clone(), pt = /^top[01]/.test(n) && look.pattern > 0; if (!cutG) this.shape(g, p.pos, n); if (look.hat && n.startsWith('hair')) tuckHair(g.attributes.position.array as Float32Array); done.set(n + suf, g);
         if (suf) { low(g, new THREE.Color(n.startsWith('eye') ? '#d8d2c8' : color), pt); continue; }
         mesh(g, material(kind, color, rough, !!g.attributes.color, this.gaze, mark, pt ? look.pattern : 0, c('patC')), head);
       }
@@ -220,7 +225,7 @@ export class Avatar {
     if (I.gesture !== this.lastG) { this.lastG = I.gesture; this.gt = 0; } this.gt += dt;
     const g = I.gesture, main: 'L' | 'R' = this.lefty ? 'L' : 'R', off: 'L' | 'R' = this.lefty ? 'R' : 'L', ms = this.lefty ? 1 : -1; // lado da mão que empunha em x local
     const relaxed = [[0.15, 0.2, 0.2], [0.35, 0.4, 0.3], [0.42, 0.45, 0.3], [0.5, 0.5, 0.35], [0.55, 0.5, 0.35]], fist = [[0.35, 0.5, 0.5], [1.2, 1.45, 0.9], [1.25, 1.5, 0.9], [1.3, 1.5, 0.9], [1.3, 1.45, 0.9]], zero = [0, 0, 0, 0, 0];
-    let k = 16, hip = v(0, 0.95, 0); this.cueOn = false; this.chalkPos = null; this.rub = -1; this.cueRoll = 0; this.held = null; this.puff = null;
+    let k = 16, hip = v(0, 0.95, 0); this.cueOn = false; this.chalkPos = null; this.rub = -1; this.cueRoll = 0; this.held = null; this.cube = null; this.puff = null;
     const spine = (p: number, y: number, r = 0) => { const f = (a: number, b: number) => RY(y * b).multiply(RX(p * a)).multiply(new THREE.Quaternion().setFromAxisAngle(FW, r * b)); this.set('hips', f(0.25, 0.35)); this.set('spine', f(0.55, 0.6)); this.set('chest', f(1, 1)); for (const s of ['L', 'R']) this.set('clav' + s, f(1, 1)); };
     const headTo = (pitch: number, yaw: number) => { const q = RY(yaw).multiply(RX(pitch)); this.set('head', q); this.set('neck', this.tq[this.i('chest')].clone().slerp(q, 0.5)); };
     const hang = (s: 'L' | 'R', swing: number) => { const sx = s === 'L' ? 1 : -1, S = this.at('uarm' + s).clone(), T = S.clone().add(v(sx * 0.075, -0.50 + Math.abs(swing) * 0.05, 0.05 + swing * 0.26)); const H = delta(A[s], BN[s], v(sx * 0.05, -0.96, 0.18 + swing * 0.5).normalize(), v(sx, 0.05, 0.15)); this.arm(s, T, H, v(sx * 0.35, 0, -1)); this.fingers(s, H, relaxed, zero); };
@@ -260,16 +265,18 @@ export class Avatar {
       const chalk = g === 'giz' && I.hasCue, gt = this.gt, cw = chalk ? ease(gt, 0, 0.45) * (1 - ease(gt, 2.95, 3.3)) : 0, mix = THREE.MathUtils.lerp;
       if (I.hasCue) {
         // taco de pé, apoiado no chão, ou inclinado ao andar; no giz ele sobe cruzado, com a sola perto dos olhos
-        const tilt = Math.min(1, mv), px = ms * (0.30 - 0.04 * tilt), hz = 0.17 + 0.05 * tilt, cy = mix(1.02 + 0.02 * tilt - cr * 0.3, 1.05, cw), D = v(-ms * mix(0.06, 0.50, cw), 1, mix(-0.10 + 0.55 * tilt, 0.38, cw)).normalize(), G = v(px, cy, hz); grip(main, G.clone().add(v(ms * 0.075, -0.01, -0.02)), v(-ms * 0.8, 0.1, 0.6).normalize(), v(ms * 0.75, 0, 0.7).normalize()); this.fingers(main, this.tq[this.i('hand' + main)], fist, zero);
+        const tilt = Math.min(1, mv), px = ms * mix(0.30 - 0.04 * tilt, 0.25, cw), hz = mix(0.17 + 0.05 * tilt, 0.27, cw), cy = mix(1.02 + 0.02 * tilt - cr * 0.3, 0.98, cw), D = v(-ms * mix(0.06, 0.42, cw), 1, mix(-0.10 + 0.55 * tilt, 0.42, cw)).normalize(), G = v(px, cy, hz); grip(main, G.clone().add(v(ms * 0.075, -0.01, -0.02)), v(-ms * 0.8, 0.1, 0.6).normalize(), v(ms * 0.75, 0, 0.7).normalize()); this.fingers(main, this.tq[this.i('hand' + main)], fist, zero);
         const butt = mix(cy / Math.max(0.5, D.y), 1.05, cw), tip = G.clone().addScaledVector(D, CUE - butt - 0.02 + (tilt > 0.1 ? -0.10 * (1 - cw) : 0)); this.cueOn = true; this.cueTip.copy(tip).multiplyScalar(h).applyQuaternion(this.group.quaternion).add(this.group.position); this.cueDir.copy(D).applyQuaternion(this.group.quaternion);
         if (chalk) {
-          // o cubo sai do bolso, encaixa na sola, gira e balança em volta dela enquanto a outra mão rola o taco
-          k = 34; const s = off, sx = -ms, r = gt - 0.95, on = ease(gt, 0.95, 1.15) * (1 - ease(gt, 2.5, 2.65)), near = ease(gt, 0.45, 0.95) * (1 - ease(gt, 2.65, 3.1)); this.rub = on > 0.5 ? r : -1; this.cueRoll = Math.sin(r * 4.3) * 0.75 * on;
-          const Q0 = new THREE.Quaternion().setFromUnitVectors(UP, D), side = v(1, 0, 0).applyQuaternion(Q0).applyAxisAngle(D, r * 5.6), turn = new THREE.Quaternion().setFromAxisAngle(side, 0.24 * on).multiply(new THREE.Quaternion().setFromAxisAngle(D, Math.sin(r * 8.6) * 0.62 * on)), lift = 0.004 * Math.max(0, Math.sin(r * 5.2)) * on + (1 - on) * 0.03;
-          const H0 = delta(A[s], BN[s], v(ms * 0.86, -0.12, 0.42).normalize(), D.clone().add(v(sx * 0.25, 0, 0))), grab = v(0, 0.011, 0).applyQuaternion(Q0), ha = A[s].clone().applyQuaternion(H0), hb = BN[s].clone().applyQuaternion(H0), wr = grab.clone().addScaledVector(ha, -0.128).addScaledVector(hb, 0.047);
-          const HT = turn.clone().multiply(H0), PT = tip.clone().addScaledVector(D, lift).add(wr.clone().applyQuaternion(turn)), HP = delta(A[s], BN[s], v(-sx * 0.15, -0.95, 0.25).normalize(), v(sx, 0.05, 0.15)), PP = v(sx * 0.235, 0.93, 0.07), H = HP.slerp(HT, near), P = PP.lerp(PT, near).add(v(0, 0, Math.sin(near * Math.PI) * 0.10));
-          this.arm(s, P, H, v(sx, -0.9, -0.25)); this.fingers(s, H, [[0.30, 0.42, 0.30], [0.62, 0.62, 0.34], [0.66, 0.70, 0.36], [0.95, 0.95, 0.6], [1.1, 1.1, 0.7]], [0.05, 0, 0, 0, 0]);
-          const inv0 = H0.clone().invert(), at = P.clone().sub(wr.clone().applyQuaternion(inv0).applyQuaternion(H)), cq = H.clone().multiply(inv0).multiply(Q0); if (gt > 0.4 && gt < 3.1) { this.chalkPos = at.multiplyScalar(h).applyQuaternion(this.group.quaternion).add(this.group.position); this.chalkQ.copy(this.group.quaternion).multiply(cq); }
+          // o cubo sai do bolso preso entre polegar, indicador e médio, encaixa na sola e vai e volta em torno dela
+          // enquanto a outra mão rola o taco para o lado contrário
+          k = 48; const s = off, sx = -ms, r = gt - 0.95, on = ease(gt, 0.95, 1.15) * (1 - ease(gt, 2.5, 2.65)), near = ease(gt, 0.45, 0.95) * (1 - ease(gt, 2.65, 3.1)); this.rub = on > 0.5 ? r : -1; this.cueRoll = -Math.sin(r * 6.4) * 0.8 * on;
+          const mir = (q: V) => v(q.x * sx, q.y, q.z), c0 = mir(PINCH.c), f0 = mir(PINCH.f), n0 = mir(PINCH.n), u0 = f0.clone().cross(n0); if (u0.z < 0) u0.negate();
+          const F = v(-sx * 0.75, 0.12, 0.62), reach = c0.clone().addScaledVector(u0, -c0.dot(u0)).normalize(), H0 = delta(reach, u0, F.addScaledVector(D, -F.dot(D)).normalize(), D), N = n0.clone().applyQuaternion(H0), Q0 = new THREE.Quaternion().setFromRotationMatrix(_m.makeBasis(N, D, N.clone().cross(D)));
+          const lean = v(1, 0, 0).applyAxisAngle(D, r * 5.2), turn = new THREE.Quaternion().setFromAxisAngle(lean.addScaledVector(D, -lean.dot(D)).normalize(), 0.13 * on).multiply(new THREE.Quaternion().setFromAxisAngle(D, Math.sin(r * 6.4) * 0.34 * on)), lift = 0.0015 * Math.max(0, Math.sin(r * 5.2)) * on + (1 - on) * 0.035;
+          const wr = c0.addScaledVector(u0, -0.0125).negate(), HT = turn.clone().multiply(H0), PT = tip.clone().addScaledVector(D, lift).add(wr.clone().applyQuaternion(HT)), HP = delta(A[s], BN[s], v(-sx * 0.15, -0.95, 0.25).normalize(), v(sx, 0.05, 0.15)), PP = v(sx * 0.235, 0.93, 0.07), H = HP.slerp(HT, near), P = PP.lerp(PT, near).add(v(sx * 0.04, 0, 0.06).multiplyScalar(Math.sin(near * Math.PI)));
+          this.arm(s, P, H, v(sx, -0.75, -0.2)); this.fingers(s, H, PINCH.curl, PINCH.spread);
+          if (gt > 0.3 && gt < 3.15) this.cube = { s, at: wr.negate(), q: H0.invert().multiply(Q0) };
           headTo(0.30 * cw, ms * -0.10 * cw);
         }
       }
@@ -288,6 +295,8 @@ export class Avatar {
     const wq: Qt[] = R.restQ.map((q, i) => this.dq[i].clone().multiply(q));
     for (let i = 0; i < R.names.length; i++) { const p = R.parent[i], b = this.bones[i]; if (p < 0) { b.position.copy(this.hipsOff); b.quaternion.copy(wq[i]); } else { const iq = wq[p].clone().invert(); b.position.copy(R.rest[i]).sub(R.rest[p]); if (/^(farm|hand)/.test(R.names[i])) b.position.multiplyScalar(L.arms); b.position.applyQuaternion(R.restQ[p].clone().invert()); b.quaternion.copy(iq.multiply(wq[i])); } }
     this.group.updateMatrixWorld(true); this.bones[this.i('head')].getWorldPosition(this.headPos);
+    // o cubo segue a mão já suavizada, então nunca se solta dos dedos
+    if (this.cube) { const c = this.cube, q = this.group.quaternion.clone().multiply(this.dq[this.i('hand' + c.s)]); this.chalkPos = this.boneWorld('hand' + c.s).add(c.at.applyQuaternion(q).multiplyScalar(this.look.height)); this.chalkQ.copy(q).multiply(c.q); }
     if (I.bottle !== null && I.bottle !== undefined) this.carry(off); else this.bottlePos = null;
     this.prop = null; const hd = this.held as { k: Prop; s: 'L' | 'R' } | null; if (hd) { const q = this.group.quaternion.clone().multiply(this.dq[this.i('hand' + hd.s)]), U = FW.clone().applyQuaternion(q), tip = hd.k === 'petisco'; this.prop = { k: hd.k, p: this.boneWorld('hand' + hd.s).addScaledVector(A[hd.s].clone().applyQuaternion(q), (tip ? 0.15 : PALM[0]) * h).addScaledVector(BN[hd.s].clone().applyQuaternion(q), -(tip ? 0.035 : PALM[1]) * h), q: new THREE.Quaternion().setFromUnitVectors(UP, U) }; }
     const pf = this.puff as V | null; if (pf) pf.copy(this.boneWorld('handL')).add(this.boneWorld('handR')).multiplyScalar(0.5);
