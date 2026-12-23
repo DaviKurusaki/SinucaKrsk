@@ -158,6 +158,16 @@ test('garrafas sem limite na tabela; o taco derruba, molha o pano e o pano seca'
   expect(r).toMatchObject({ postas: 60, perto: false, parado: 60 }); expect(r.caiu).toBeGreaterThan(0); expect(r.wet).toBeGreaterThan(0); expect(r.sujou).toBeGreaterThan(0); expect(r.seco).toBe(r.wet - 1); expect(errs).toEqual([]);
 });
 
+test('branca saltada derruba a garrafa da tabela, e o replay mostra a garrafa de novo', async ({ page }) => {
+  const errs = await solo(page);
+  const r = await page.evaluate(() => {
+    const k = (window as Sk).__sk, a = k.app, C = a.world.copa, p = a.player, out: Sk = { acertou: false };
+    for (const force of [0.7, 0.75, 0.8, 0.85, 0.9]) { C.clear(); p.leave(); a.session.setBalls([{ n: 0, x: 0, z: 0, on: true }, { n: 3, x: -0.9, z: 0.4, on: true }]); k.step(1, false); C.put(0, 1, 1.3725, 0); p.pos.set(-1.7, 0, 0); k.shoot({ dir: 0, force, elev: 0.62 }); k.step(8, false); if (C.items.size) continue; Object.assign(out, { acertou: true, ev: a.evLog.filter((e: Sk) => e.k === 'glass').length, cacos: C.mess.length, rec: a.session.match.last }); break; }
+    if (!out.rec) return out; const g = out.rec.mods.glass?.length; a.watch(out.rec, 'atirador'); const antes = C.items.size; a.stopWatch(); const { rec, ...o } = out; void rec; return { ...o, g, antes, depois: C.items.size };
+  });
+  expect(r).toMatchObject({ acertou: true, ev: 1, g: 1, antes: 1, depois: 0 }); expect(r.cacos).toBeGreaterThan(0); expect(errs).toEqual([]);
+});
+
 test('carrinho: café corta a tontura; copo solto quebra e dá para limpar', async ({ page }) => {
   const errs = await solo(page);
   const r = await page.evaluate(() => {

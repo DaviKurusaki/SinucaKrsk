@@ -170,6 +170,12 @@ describe('salto, massé e pano molhado', () => {
     const dev = (ox: number, elev: number) => { const tl = alone({ elev, ox, power: 0.4 }, 0), c = tl.events.find((e) => e.k === 'cushion')?.t ?? 99, k = tl.tracks.get(0)!.filter((q) => q[0] < c); return k[k.length - 1][3]; };
     expect(Math.abs(dev(0, 1.2))).toBeLessThan(0.01); expect(Math.abs(dev(0.5, 1.2))).toBeGreaterThan(0.05); expect(Math.sign(dev(0.5, 1.2))).toBe(-Math.sign(dev(-0.5, 1.2))); expect(Math.abs(dev(0.5, 1.2))).toBeGreaterThan(Math.abs(dev(0.5, 0.03)));
   });
+  it('bola saltada acerta a garrafa na madeira: ela voa para fora, a bola desvia; por baixo não encosta', () => {
+    const glass = [{ i: 7, n: 0, f: 1, x: 1.3725, z: 0.01, h: 0.228, r: 0.0305, rt: 0.0135, m: 0.5 }], go = (power: number, elev: number, g = glass) => alone({ power, elev }, 0, 0, [], { glass: g }), hits = (tl: Timeline) => tl.events.filter((e) => e.k === 'glass');
+    const found = [0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1].map((p) => [p, hits(go(p, 0.62))] as const).filter(([, h]) => h.length); expect(found.length).toBeGreaterThan(1); console.log('força que acerta a garrafa:', found.map(([p]) => p).join(' '));
+    const [p, [h]] = found[0], tl = go(p, 0.62); expect(h).toMatchObject({ a: 0, i: 7 }); expect((h as { vx: number }).vx).toBeGreaterThan(0.3); expect(hits(tl)).toHaveLength(1); expect(tl.final).not.toEqual(go(p, 0.62, []).final); expect(go(p, 0.62).final).toEqual(tl.final);
+    expect(hits(go(1, 0.03))).toHaveLength(0);
+  });
   it('a poça freia, e só quem passa por ela', () => {
     const wet = [{ x: 0, z: 0, r: 0.15, d: 8 }], end = (z: number, w = wet) => alone({ power: 0.25 }, -0.6, z, [], { wet: w }), dist = (tl: Timeline) => tl.tracks.get(0)!.reduce((s, k, i, l) => s + (i ? Math.hypot(k[1] - l[i - 1][1], k[3] - l[i - 1][3]) : 0), 0);
     expect(dist(end(0))).toBeLessThan(dist(end(0, [])) - 0.2); expect(end(0.45).final).toEqual(end(0.45, []).final);

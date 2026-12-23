@@ -1,7 +1,7 @@
 /** Tudo o que sai da mão e fica no salão: garrafas apoiadas (quantas couberem), coisas que caem e quebram, poças, cacos e bolas no chão. */
 import * as THREE from 'three';
-import { DRINKS, type Fx } from '@krsk/protocol';
-import type { SimEvent, Wet } from '@krsk/physics';
+import { DRINKS, standOf, type Fx } from '@krsk/protocol';
+import type { SimEvent, Stand, Wet } from '@krsk/physics';
 import { StandSet, VESSELS, makeShards, makeStain, makeVessel, type Stood } from '../render/copa.ts';
 import { disposeTree } from '../render/build.ts';
 import { sound } from '../core/audio.ts';
@@ -30,11 +30,21 @@ export class Copa {
     for (const s of [-1, 1]) { for (let q = 0.17; q <= L - 0.16; q += 0.02) for (const t of [-1, 1]) all.push([q * t, s * (W + m)]); for (let q = 0; q <= W - 0.16; q += 0.02) all.push([s * (L + m), q], [s * (L + m), -q]); }
     let b: { x: number; z: number } | null = null, bd = 1e9; const near = [...this.items.values()].filter((q) => q.i !== skip); for (const [px, pz] of all) { const d = Math.hypot(px - x, pz - z); if (d >= bd || near.some((q) => Math.hypot(q.x - px, q.z - pz) < GAP) || !ok(px, pz)) continue; bd = d; b = { x: px, z: pz }; } return b;
   }
-  put(n: number, f: number, x: number, z: number) { const q: Stood = { i: Math.floor(Math.random() * 2 ** 31), n, f, x, z }; this.items.set(q.i, q); this.dirty = true; this.send({ k: 'por', ...this.r(q) }); return q.i; }
+  put(n: number, f: number, x: number, z: number) { const q: Stood = this.r({ i: Math.floor(Math.random() * 2 ** 31), n, f, x, z }); this.items.set(q.i, q); this.dirty = true; this.send({ k: 'por', ...q }); return q.i; }
   take(i: number) { const q = this.items.get(i); if (!q) return null; this.items.delete(i); this.dirty = true; this.send({ k: 'tirar', i }); return q; }
+  /** Obstáculos para a física. */
+  stands(): Stand[] { return [...this.items.values()].map(standOf); }
+  private shown = new Set<number>();
+  /** Replay: põe de volta na mesa só as garrafas que a jogada derrubou. */
+  props(l: Stand[]) { for (const i of this.shown) this.items.delete(i); this.shown.clear(); for (const q of l) if (!this.items.has(q.i)) { this.items.set(q.i, { i: q.i, n: Math.min(VESSELS.length - 1, q.n), f: q.f, x: q.x, z: q.z }); this.shown.add(q.i); } this.dirty = true; }
+  /** A bola acertou em cheio. A física é a mesma para todos, então cada um derruba a sua sem avisar ninguém. */
+  knock(e: SimEvent & { k: 'glass' }) {
+    const q = this.items.get(e.i); if (!q) return; this.items.delete(e.i); this.dirty = true; const v = V(e.vx, 0, e.vz), out = this.outward(q.x, q.z), go = v.dot(out); if (go < 0.7) v.addScaledVector(out, 0.7 - go); const at = V(q.x, this.w.H + this.w.spec.railTop + VESSELS[q.n].r + 0.01, q.z);
+    sound.play(VESSELS[q.n].glass ? 'brinde' : 'lata', at, Math.min(1, 0.5 + e.v * 0.15), 0.9, 'bolas'); this.fall({ k: 'cair', i: q.i, n: q.n, f: q.f, x: at.x, y: at.y, z: at.z, vx: v.x, vz: v.z }, false, 0.9 + Math.min(0.8, e.v * 0.15)); if (!this.shown.has(e.i)) this.hint(e.a ? `A bola ${e.a} acertou em cheio!` : 'Strike! A branca acertou em cheio.');
+  }
   private r(q: Stood) { const f = (v: number) => Math.round(v * 1e3) / 1e3; return { i: q.i, n: q.n, f: f(q.f), x: f(q.x), z: f(q.z) }; }
   /** Ao entrar na mira, o jogador abre espaço: o que estava bem debaixo do taco vai para o lado. */
-  makeRoom(l: AimLine) { const dx = Math.cos(l.dir), dz = Math.sin(l.dir), side = (x: number, z: number) => Math.abs((x - l.cue.x) * -dz + (z - l.cue.z) * dx), behind = (x: number, z: number) => (x - l.cue.x) * dx + (z - l.cue.z) * dz < 0.05; let n = 0; for (const q of this.items.values()) { if (!behind(q.x, q.z) || side(q.x, q.z) > 0.12) continue; const s = this.spot(q.x, q.z, (x, z) => !behind(x, z) || side(x, z) > 0.17, q.i); if (!s) continue; q.x = s.x; q.z = s.z; n++; this.send({ k: 'por', ...this.r(q) }); } if (n) { this.dirty = true; sound.play('vidro', l.cue, 0.15, 0.8, 'passos', 5000); } this.touching.clear(); }
+  makeRoom(l: AimLine) { const dx = Math.cos(l.dir), dz = Math.sin(l.dir), side = (x: number, z: number) => Math.abs((x - l.cue.x) * -dz + (z - l.cue.z) * dx), behind = (x: number, z: number) => (x - l.cue.x) * dx + (z - l.cue.z) * dz < 0.05; let n = 0; for (const q of this.items.values()) { if (!behind(q.x, q.z) || side(q.x, q.z) > 0.12) continue; const s = this.spot(q.x, q.z, (x, z) => !behind(x, z) || side(x, z) > 0.17, q.i); if (!s) continue; Object.assign(q, this.r({ ...q, ...s })); n++; this.send({ k: 'por', ...q }); } if (n) { this.dirty = true; sound.play('vidro', l.cue, 0.15, 0.8, 'passos', 5000); } this.touching.clear(); }
   /** O taco passou por cima da madeira: o que ele encosta de lado, ele derruba. */
   sweep(l: AimLine) {
     if (!this.items.size) return; const dx = Math.cos(l.dir), dz = Math.sin(l.dir), t = Math.tan(l.elev), top = this.w.H + this.w.spec.railTop, y0 = l.cue.y + l.oy * this.w.spec.ballRadius;
@@ -48,8 +58,8 @@ export class Copa {
     if (inside && q.f > 0.02) this.hint(`${DRINKS[q.n].name} derramada no pano! A poça freia as bolas até secar.`.replace('Copo de cerveja derramada', 'Cerveja derramada').replace(/^(Café|Guaraná) derramada/, '$1 derramado')); else this.hint('Eita, derrubou!');
   }
   /** Algo começa a cair: da mão, com a velocidade de quem soltou, ou da madeira. */
-  fall(e: Fx, mine: boolean) {
-    const n = Math.min(VESSELS.length - 1, e.n ?? 0), f = e.f ?? 0, m = makeVessel(n), p = V(e.x, e.y, e.z), out = this.outward(p.x, p.z), v = V(e.vx, 0, e.vz); m.userData.level(f); m.position.copy(p); this.root.add(m); const fromTable = e.i !== undefined;
+  fall(e: Fx, mine: boolean, up = 0) {
+    const n = Math.min(VESSELS.length - 1, e.n ?? 0), f = e.f ?? 0, m = makeVessel(n), p = V(e.x, e.y, e.z), out = this.outward(p.x, p.z), v = V(e.vx, up, e.vz); m.userData.level(f); m.position.copy(p); this.root.add(m); const fromTable = e.i !== undefined;
     if (fromTable) { sound.play(VESSELS[n].glass ? 'vidro' : 'lata', p, 0.6, 0.9, 'passos'); }
     const ax = UP.clone().cross(v.lengthSq() > 0.01 ? v : out).normalize(); this.drops.push({ m, n, f, p, v, w: ax.multiplyScalar(fromTable ? 7 : 2 + Math.random() * 3), mine, t: 0, lay: e.d ? { out, wet: false } : null, rest: 0 });
   }

@@ -1,4 +1,4 @@
-import { MAX_CUE_SPEED, STEEP_ELEV, TABLES, isFree, minElevation, simulate, strike, type BallPos, type CueInput, type CueLimits, type Mods, type SimEvent, type Timeline, type Wet } from '@krsk/physics';
+import { MAX_CUE_SPEED, STEEP_ELEV, TABLES, isFree, minElevation, simulate, strike, type BallPos, type CueInput, type CueLimits, type Mods, type SimEvent, type Stand, type Timeline, type Wet } from '@krsk/physics';
 import { MODULES, createGame, decide, endTurnArcade, partnerNext, setTeam, teamGroup, timeoutFoul, usePower, win, type GameOpts } from './games.ts';
 import { POWERS, factsOf, teamOf, type DecisionOpt, type GameState, type Intent, type Mode, type PowerId, type Ruling, type ShotRecord } from './types.ts';
 
@@ -27,11 +27,12 @@ export const bihOk = (g: GameState, x: number, z: number) => {
 /** Quantas poças cabem no pano e quantas tacadas uma demora para secar. */
 export const MAX_WET = 4, WET_SHOTS = 8;
 /** O que muda a física desta tacada: poderes e pano molhado. Igual no servidor, na partida local e na prévia. */
-export const modsOf = (pw: PowerId | null, legal: () => number[], wet: Wet[] = []): Mods => ({ ...(pw === 'freio' && { brake: legal() }), ...(pw === 'borracha' && { rubber: true }), ...(wet.length && { wet: wet.map((q) => ({ ...q })) }) });
+export const modsOf = (pw: PowerId | null, legal: () => number[], wet: Wet[] = [], glass: Stand[] = []): Mods => ({ ...(pw === 'freio' && { brake: legal() }), ...(pw === 'borracha' && { rubber: true }), ...(wet.length && { wet: wet.map((q) => ({ ...q })) }), /* mesma ordem em todo lugar */ ...(glass.length && { glass: [...glass].sort((a, b) => a.i - b.i) }) });
 
+const hitOnly = ({ glass, ...m }: Mods, tl: Timeline): Mods => { const l = glass?.filter((q) => tl.events.some((e) => e.k === 'glass' && e.i === q.i)); return l?.length ? { ...m, glass: l } : m; };
 export class Match {
   g: GameState; rev = 1; wins: [number, number] = [0, 0]; rackNo = 1; over = false; winner: number | null = null;
-  chalk: number[]; chalkC = [0, 0, 0, 0]; wet: Wet[] = []; best: ShotRecord | null = null; simulating = false; last: ShotRecord | null = null;
+  chalk: number[]; chalkC = [0, 0, 0, 0]; wet: Wet[] = []; /** Garrafas de pé na tabela; quem cuida do salão preenche antes da tacada. */ stand: Stand[] = []; best: ShotRecord | null = null; simulating = false; last: ShotRecord | null = null;
   settings: MatchSettings; seed: number; names: string[]; powers?: PowerId[][];
   private firstBreaker: number;
   constructor(settings: MatchSettings, seed: number, names: string[], powers?: PowerId[][], extra: Partial<GameOpts> = {}) {
@@ -114,11 +115,11 @@ export class Match {
     }
     const elev = Math.min(STEEP_ELEV, Math.max(min, i.elev)), pw = i.power ?? null;
     const cs = cueSetup(i, elev, this.chalk[seat], pw), s = strike(T, cs.input, cs.lim);
-    const mods = modsOf(pw, () => this.mod.legal(g, i.call), this.wet), before = g.balls.map((b) => ({ ...b }));
+    const mods = modsOf(pw, () => this.mod.legal(g, i.call), this.wet, this.stand), before = g.balls.map((b) => ({ ...b }));
     const timeline = simulate(T, before, s, { mods });
     this.simulating = true; this.rev++;
     if (pw !== 'giz') this.chalk[seat] = chalkAfter(this.chalk[seat], Math.hypot(i.ox, i.oy));
-    const rec: ShotRecord = { table: g.table, mode: g.mode, before, strike: s, mods, dir: i.dir, elev, seat, by: this.names[seat] ?? '', score: 0, label: '', final: timeline.final };
+    const rec: ShotRecord = { table: g.table, mode: g.mode, before, strike: s, /* o replay só precisa das garrafas atingidas */ mods: hitOnly(mods, timeline), dir: i.dir, elev, seat, by: this.names[seat] ?? '', score: 0, label: '', final: timeline.final };
     this.pending = { timeline, before, rec, intent: i, elev };
     return this.pending;
   }

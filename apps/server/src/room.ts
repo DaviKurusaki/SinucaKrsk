@@ -1,6 +1,6 @@
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import type { Key, SimEvent, Timeline } from '@krsk/physics';
-import { BODY, MAX_STROKES, QUICK, cleanChat, type ClientMsg, type ClientMsgOf, type Look, type Member, type Pose, type RoomPublic, type RoomSettings, type ServerMsg, type Fx, type SnapKeys, type Stroke } from '@krsk/protocol';
+import { BODY, MAX_STROKES, QUICK, cleanChat, standOf, type ClientMsg, type ClientMsgOf, type Look, type Member, type Pose, type RoomPublic, type RoomSettings, type ServerMsg, type Fx, type SnapKeys, type Stroke } from '@krsk/protocol';
 import { LEVELS, MODULES, Match, botMove, teamOf, type PowerId } from '@krsk/rules';
 import type { Store } from './store.ts';
 
@@ -209,8 +209,9 @@ export class Room {
   }
   private unpause() { if (!this.paused || !this.match) return; const m = this.members.find((q) => q.seat === this.actor()); if (m?.c?.online || m?.bot) { this.deadline = Date.now() + this.paused; this.paused = 0; this.all(this.matchMsg()); } }
   private shoot(seat: number, i: Parameters<Match['shoot']>[1]): string | null {
-    const g = this.match!, r = g.shoot(seat, i);
+    const g = this.match!; g.stand = [...this.copa.values()].map(standOf); const r = g.shoot(seat, i);
     if ('err' in r) return r.err;
+    for (const e of r.timeline.events) if (e.k === 'glass') this.copa.delete(e.i);
     const msg = { t: 'shot', n: ++this.shotN, seat, at: Date.now(), before: r.before, dir: i.dir, elev: r.elev, ox: i.ox, oy: i.oy, force: i.force, dur: r.timeline.dur, power: i.power ?? null, elapsed: 0 } as const;
     this.live = { tl: r.timeline, start: Date.now(), sent: 0, seq: 0, ev: 0, tracks: [...r.timeline.tracks].map(([n, k]) => [n, k, 0]), msg };
     this.deadline = 0; this.paused = 0;

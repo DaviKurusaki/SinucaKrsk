@@ -24,14 +24,18 @@ export type SimEvent =
   /** Quique depois de um voo: no pano ou na madeira da tabela. */
   | { t: number; k: 'land'; a: number; x: number; z: number; v: number; wood: boolean }
   /** Saiu da mesa: altura e velocidade na beirada, para quem exibe continuar a queda até o chão. */
-  | { t: number; k: 'off'; a: number; x: number; z: number; v: number; y: number; vx: number; vy: number; vz: number };
+  | { t: number; k: 'off'; a: number; x: number; z: number; v: number; y: number; vx: number; vy: number; vz: number }
+  /** Acertou uma garrafa na madeira da tabela: `vx`, `vz` são a velocidade com que ela sai voando. */
+  | { t: number; k: 'glass'; a: number; i: number; x: number; z: number; v: number; vx: number; vz: number };
 
 /** Quadro de uma bola: t, x, y, z, wx, wy, wz. */
 export type Key = [number, number, number, number, number, number, number];
 /** Poça de cerveja no pano: centro, raio e quantas tacadas faltam para secar. */
 export interface Wet { x: number; z: number; r: number; d: number }
+/** Garrafa ou copo de pé na madeira. `r` até o ombro, `rt` no gargalo; `m` é a massa que a bola sente. `n` e `f` só servem para desenhar. */
+export interface Stand { i: number; n: number; f: number; x: number; z: number; h: number; r: number; rt: number; m: number }
 /** `brake`: bolas cujo contato ativa o Freio de Mão. `wet`: partes molhadas do pano. */
-export interface Mods { brake?: number[]; rubber?: boolean; wet?: Wet[] }
+export interface Mods { brake?: number[]; rubber?: boolean; wet?: Wet[]; glass?: Stand[] }
 /** `vy`: subida da branca no salto. Ausente em replays antigos. */
 export interface Strike { vx: number; vy?: number; vz: number; wx: number; wy: number; wz: number; miss: boolean }
 export interface Timeline {
@@ -322,6 +326,17 @@ export function simulate(spec: TableSpec, balls: BallPos[], s: Strike | null, op
     if (u > 1e-9) { const j = Math.min(mu * (1 + e) * vn, (2 / 7) * u), k = 2.5 / R, jx = (-j * ux) / u, jz = (-j * uz) / u; b.vx += jx; b.vz += jz; b.wx -= k * jz; b.wz += k * jx; }
     b.vy = e * vn;
   };
+  const stands = [...(mods.glass ?? [])];
+  /** Bola no ar contra garrafa: ela desvia e perde força, a garrafa sai da mesa. */
+  const clink = (b: Body) => {
+    for (let i = 0; i < stands.length; i++) {
+      const q = stands[i], dy = b.y - top - q.h, r = R * R - (dy > 0 ? dy * dy : 0); if (r <= 0) continue;
+      const nx = q.x - b.x, nz = q.z - b.z, d = Math.sqrt(nx * nx + nz * nz) || 1e-9; if (d >= Math.sqrt(r) + (b.y - top > q.h * 0.62 ? q.rt : q.r)) continue;
+      const ux = nx / d, uz = nz / d, vn = b.vx * ux + b.vz * uz; if (vn <= 0) continue;
+      const M = spec.ballMass, j = (1.4 * vn) / (M + q.m); b.vx -= j * q.m * ux; b.vz -= j * q.m * uz; stands.splice(i, 1);
+      emit({ t, k: 'glass', a: b.n, i: q.i, x: q.x, z: q.z, v: vn, vx: j * M * ux, vz: j * M * uz }); key(b); return;
+    }
+  };
   const fly = (b: Body) => {
     const h = DT / AIR;
     for (let i = 0; i < AIR && b.st === 'air'; i++) {
@@ -340,6 +355,7 @@ export function simulate(spec: TableSpec, balls: BallPos[], s: Strike | null, op
         if (mods.brake?.includes(b.n === 0 ? o.n : o.n === 0 ? b.n : -1)) cueHit = true;
         emit({ t, k: 'ball', a: b.n, b: o.n, x: b.x + nx * R, z: b.z + nz * R, v: vn }); key(b); key(o);
       }
+      if (stands.length) clink(b);
       const ax = Math.abs(b.x), az = Math.abs(b.z), sx = b.x < 0 ? -1 : 1, sz = b.z < 0 ? -1 : 1, hole = holeAt(b);
       if (hole) { if (b.y <= R) { b.st = 'fall'; b.hole = hole.id; key(b); emit({ t, k: 'drop', a: b.n, hole: hole.id, x: b.x, z: b.z, v: Math.sqrt(b.vx * b.vx + b.vz * b.vz) }); } continue; }
       if (ax > OX || az > OZ) { if (b.y < top + R) { b.st = 'off'; b.moving = false; key(b); emit({ t, k: 'off', a: b.n, x: b.x, z: b.z, v: Math.sqrt(b.vx * b.vx + b.vz * b.vz), y: b.y, vx: b.vx, vy: b.vy, vz: b.vz }); } continue; }

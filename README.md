@@ -42,7 +42,7 @@ npm run dev
 
 **Bebidas:** a geladeira tem cerveja, guaraná e água; o carrinho tem café e copo americano. Quando há mais de uma opção, a roda do mouse escolhe e E confirma. Com algo na mão não dá para mirar: apoie na tabela com E. Cabem quantas garrafas a madeira aguentar.
 
-**Derrubar:** se o taco encostar numa garrafa enquanto você mira, ela cai: no chão, onde quebra e suja, ou no pano, onde faz poça. A poça freia as bolas por oito tacadas, ou até alguém secar com E. A tecla O solta o que está na mão.
+**Derrubar:** se o taco encostar numa garrafa enquanto você mira, ela cai: no chão, onde quebra e suja, ou no pano, onde faz poça. A poça freia as bolas por oito tacadas, ou até alguém secar com E. A bola também derruba: uma tacada saltada que acerte a garrafa em cheio a joga no chão, e a bola desvia. A tecla O solta o que está na mão.
 
 **Tontura:** da segunda cerveja em diante a mira começa a balançar sozinha. Shift segura a mão; água, petisco, espetinho e tempo aliviam, e uma xícara de café corta de vez. Dá para desligar em Ajustes.
 
@@ -100,7 +100,7 @@ No Render, em **Environment**, troque `ALLOWED_ORIGINS` pelo endereço exato do 
 
 **Selo "Powered by Netlify":** a Netlify coloca esse selo por fora, ele não está no código. Para tirar: **Project configuration → General → Powered by Netlify badge**, desligue e salve.
 
-Um `git push` republica site e servidor. Quando o protocolo muda (agora é o 4), os dois precisam ser publicados juntos. Para voltar, use **Deploys → Publish deploy** no Netlify e **Rollback** no Render. Publicar o servidor encerra as salas abertas, porque elas ficam em memória.
+Um `git push` republica site e servidor. Quando o protocolo muda (agora é o 5), os dois precisam ser publicados juntos. Para voltar, use **Deploys → Publish deploy** no Netlify e **Rollback** no Render. Publicar o servidor encerra as salas abertas, porque elas ficam em memória.
 
 ## Limites dos planos gratuitos
 

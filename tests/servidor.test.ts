@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import { DEFAULT_LOOK, GESTURES, PROTOCOL, parseLook, decodeScenario, encodeClient, encodeScenario, parseClient, parseReplay, type RoomSettings, type ServerMsg } from '@krsk/protocol';
-import { createGame } from '@krsk/rules';
+import { DEFAULT_LOOK, GESTURES, PROTOCOL, parseLook, decodeScenario, encodeClient, encodeScenario, parseClient, parseReplay, standOf, type RoomSettings, type ServerMsg } from '@krsk/protocol';
+import { TABLES, simulate, strike } from '@krsk/physics';
+import { createGame, cueSetup, modsOf } from '@krsk/rules';
 import { startServer } from '../apps/server/src/server.ts';
 import { supabaseStore } from '../apps/server/src/store.ts';
 
@@ -132,6 +133,12 @@ describe('salas', () => {
     await b.until('fx', (m) => m.e.k === 'cair'); await b.until('quadro', (m) => m.s.length === 1); a.send('spill', { x: 0.2, z: 0.1, a: 1 }); await b.until('match', (m) => m.m.wet.length === 1);
     const c = await new Bot('Tarde').open(); c.send('join', { code, password: '' }); await c.until('quadro', (m) => !!m.all); await wait(80); expect(c.log.filter((m) => m.t === 'fx' && m.e.k === 'por').length).toBe(29); expect((await c.until('match')).m.wet.length).toBe(1);
     b.send('wipe', { x: 0.2, z: 0.1 }); await a.until('match', (m) => m.m.wet.length === 0); b.send('quadro', {}); await a.until('quadro', (m) => !!m.all && !m.s.length); for (const q of [a, b, c]) q.ws.close();
+  });
+  it('garrafa atingida pela bola some da mesa para todos, e a física do servidor é a do cliente', async () => {
+    const { bs, code } = await room(2, S({ mode: 'bola9' })); const turn = await start(bs), a = bs[turn], b = bs[1 - turn]; const fx = { k: 'por', i: 5, n: 0, f: 1, x: 0, z: 0.72 }, m = a.m, c = m.g.balls[0]; let hit: { dir: number; force: number } | null = null, fim: unknown;
+    for (let x = -0.9; x < 1 && !hit; x += 0.1) for (const force of [0.7, 0.8, 0.9, 1]) { const e = { ...fx, x: Math.round(x * 1e3) / 1e3 }, i = { dir: Math.atan2(e.z - c.z, e.x - c.x), force, elev: 0.62, ox: 0, oy: 0 }, cs = cueSetup(i, 0.62, m.chalk[turn]), tl = simulate(TABLES[m.g.table], m.g.balls, strike(TABLES[m.g.table], cs.input, cs.lim), { mods: modsOf(null, () => [], [], [standOf(e)]) }); if (tl.events.some((q) => q.k === 'glass')) { hit = i; fx.x = e.x; fim = tl.events.find((q) => q.k === 'glass'); break; } }
+    expect(hit).not.toBeNull(); a.send('fx', { e: fx }); a.send('shot', a.shot({ ...hit, elev: 0.62 })); const snap = await b.until('snap', (q) => q.ev.some(([, e]) => e.k === 'glass')); const ev = snap.ev.find(([, e]) => e.k === 'glass')![1]; expect(ev).toMatchObject({ i: 5, a: 0 }); expect((ev as { x: number }).x).toBeCloseTo((fim as { x: number }).x, 6);
+    const d = await new Bot('Depois').open(); d.send('join', { code, password: '' }); await d.until('room'); await wait(80); expect(d.log.some((q) => q.t === 'fx')).toBe(false); for (const q of [a, b, d]) q.ws.close();
   });
   it('estouro do relógio passa a vez', async () => {
     const { bs, code } = await room(2, S({ shotClock: 30 })), t = await start(bs); (srv.rooms.get(code) as unknown as { deadline: number }).deadline = Date.now();

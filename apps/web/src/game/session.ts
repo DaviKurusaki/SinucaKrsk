@@ -1,12 +1,12 @@
 /** Sessões de jogo. Local e online expõem a mesma interface e tocam a mesma linha do tempo física. */
-import { TABLES, sampleTrack, simulate, strike, minElevation, rng, type BallPos, type Key, type SimEvent } from '@krsk/physics';
+import { TABLES, sampleTrack, simulate, strike, minElevation, rng, type BallPos, type Key, type SimEvent, type Stand } from '@krsk/physics';
 import { LEVELS, MODULES, Match, POWERS, cueSetup, modsOf, teamOf, type BotMove, type DecisionOpt, type Intent, type Level, type MatchPublic, type MatchSettings, type PowerId, type ShotRecord } from '@krsk/rules';
 import type { Fx, Look, Pose, RoomPublic, ServerMsg, Stroke } from '@krsk/protocol';
 import { net } from '../core/net.ts';
 
 export interface Note { lines: string[]; foul: boolean; seat: number }
 export interface ShotInfo { seat: number; dir: number; elev: number; ox: number; oy: number; force: number; own: boolean; before: BallPos[] }
-export interface Hooks { shot(i: ShotInfo): void; event(e: SimEvent): void; state(n?: Note): void; error(m: string): void; best(r: ShotRecord | null): void; room?(): void; pose?(seat: number, p: Pose): void; chat?(seat: number, name: string, text: string, quick: boolean): void; left?(why: string): void; fx?(seat: number, e: Fx): void; quadro?(s: Stroke[], all: boolean): void }
+export interface Hooks { shot(i: ShotInfo): void; event(e: SimEvent): void; state(n?: Note): void; error(m: string): void; best(r: ShotRecord | null): void; room?(): void; pose?(seat: number, p: Pose): void; chat?(seat: number, name: string, text: string, quick: boolean): void; left?(why: string): void; fx?(seat: number, e: Fx): void; quadro?(s: Stroke[], all: boolean): void; /** Garrafas de pé na tabela. */ glass?(): Stand[] }
 
 /** Reproduz trilhas de bolas. Aceita dados completos (local) ou em fluxo (rede), com buffer e eventos sem repetição. */
 export class Playback {
@@ -53,7 +53,7 @@ export class LocalSession extends Session {
   nameOf(s: number) { return this.players[s]?.name ?? ''; } lookOf(s: number) { return this.players[s]?.look ?? null; }
   private exec(seat: number, i: Intent) {
     if (this.match.g.seats === 1) this.undo.push({ state: JSON.stringify(this.match.g), rev: this.match.rev, chalk: JSON.stringify(this.match.chalk) });
-    const r = this.match.shoot(seat, i); if ('err' in r) { this.undo.pop(); return r.err; }
+    this.match.stand = this.hooks.glass?.() ?? []; const r = this.match.shoot(seat, i); if ('err' in r) { this.undo.pop(); return r.err; }
     this.physMs = r.timeline.diag.ms; this.deadline = 0; this.play.speed = 1; this.play.start(this.match.rev, r.before, this.spec.ballRadius, 0, r.timeline.dur); this.play.push([...r.timeline.tracks], r.timeline.events.map((e, k) => [k, e])); this.m = this.match.pub(); this.hooks.shot(this.info(seat, i, r.elev, this.players[seat].type === 'humano', r.before)); return null;
   }
   shoot(i: Intent) { return this.exec(this.me, i); }
@@ -86,7 +86,7 @@ export class LocalSession extends Session {
 
 export class OnlineSession extends Session {
   override kind = 'online' as const; override room: RoomPublic | null = null; private queue: Extract<ServerMsg, { t: 'match' }>[] = []; private pend: { id: string; msg: object; at: number; ack: boolean } | null = null; private own = -1; private restN = 0; private started = false; poses = new Map<number, Pose>(); strokes: Stroke[] = []; /** Garrafas apoiadas na mesa da sala, para refazer o salão ao voltar. */ stuff = new Map<number, Fx>();
-  constructor(h: Hooks) { super(h); this.play.onEvent = (e) => h.event(e); this.play.onDone = () => { if (this.own !== 0 && this.restN >= this.play.n) this.flush(); else this.busy = true; }; }
+  constructor(h: Hooks) { super(h); this.play.onEvent = (e) => { if (e.k === 'glass') this.stuff.delete(e.i); h.event(e); }; this.play.onDone = () => { if (this.own !== 0 && this.restN >= this.play.n) this.flush(); else this.busy = true; }; }
   get ready() { return !!this.m; }
   nameOf(s: number) { return this.room?.members.find((q) => q.seat === s)?.name ?? '—'; } lookOf(s: number) { return this.room?.members.find((q) => q.seat === s)?.look ?? null; }
   private flush() { this.busy = false; const q = this.queue.splice(0); for (const m of q) this.apply(m); }
@@ -120,7 +120,7 @@ export class OnlineSession extends Session {
     const msg = { id: crypto.randomUUID(), rev: this.m.rev, turn: this.me, dir: i.dir, force: i.force, elev: i.elev, ox: i.ox, oy: i.oy, call: i.call, push: i.push || undefined, power: i.power ?? undefined };
     if (!net.send('shot', msg)) return 'Sem conexão.'; this.pend = { id: msg.id, msg, at: performance.now(), ack: false }; this.own = 0;
     const pw = i.power, cs = cueSetup(i, elev, this.m.chalk[this.me], pw), st = strike(T, cs.input, cs.lim);
-    const tl = simulate(T, g.balls, st, { mods: modsOf(pw ?? null, () => MODULES[g.mode].legal(g, i.call), this.m.wet) }); this.physMs = tl.diag.ms;
+    const tl = simulate(T, g.balls, st, { mods: modsOf(pw ?? null, () => MODULES[g.mode].legal(g, i.call), this.m.wet, this.hooks.glass?.()) }); this.physMs = tl.diag.ms;
     this.play.start(0, g.balls, T.ballRadius, 0, tl.dur); this.play.push([...tl.tracks], tl.events.map((e, k) => [k, e])); this.hooks.shot(this.info(this.me, i, elev, true, g.balls)); return null;
   }
   /** Depois de reconectar, reenvia a mesma tacada com o mesmo identificador: o servidor ignora repetição. */

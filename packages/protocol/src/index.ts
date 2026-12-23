@@ -1,8 +1,8 @@
 /** Mensagens cliente/servidor com validação em runtime. Tudo que chega da rede passa por `parseClient`. */
-import { POOL9, SNOOKER12, type BallPos, type Key, type SimEvent } from '@krsk/physics';
+import { POOL9, SNOOKER12, type BallPos, type Key, type SimEvent, type Stand } from '@krsk/physics';
 import { MODES, ONLINE_MODES, POWER_IDS, type DecisionOpt, type GameState, type MatchPublic, type Mode, type PowerId, type ShotRecord } from '@krsk/rules';
 
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 export const MAX_MSG = 4096;
 export const MAX_REPLAY = 64 * 1024;
 
@@ -85,6 +85,10 @@ export const MAX_STROKES = 220;
  * por: apoiou (ou empurrou) na madeira; tirar: pegou de volta; cair: soltou da mão ou derrubou; bola: apanhou do chão; servir: encheu o copo de alguém; limpar: varreu a sujeira. */
 export const vFx = obj({ k: one('por', 'tirar', 'cair', 'bola', 'servir', 'limpar'), i: opt(int(0, 2 ** 31)), n: opt(int(0, 15)), to: opt(int(0, 15)), f: opt(num(0, 1)), x: opt(num(-15, 15)), y: opt(num(-1, 3)), z: opt(num(-15, 15)), vx: opt(num(-6, 6)), vz: opt(num(-6, 6)), d: opt(bool) });
 export type Fx = ReturnType<typeof vFx>;
+/** Altura, raio no corpo e no gargalo, massa vazia e massa da bebida, na ordem de `DRINKS`. */
+const SIZE = [[0.228, 0.0305, 0.0135, 0.2, 0.3], [0.098, 0.034, 0.034, 0.12, 0.15], [0.072, 0.038, 0.038, 0.13, 0.08], [0.122, 0.033, 0.033, 0.03, 0.3], [0.205, 0.0315, 0.0145, 0.03, 0.4]];
+/** Garrafa apoiada como obstáculo da física, igual no servidor e no cliente. */
+export function standOf(e: { i?: number; n?: number; f?: number; x?: number; z?: number }): Stand { const n = Math.min(SIZE.length - 1, e.n ?? 0), [h, r, rt, m, l] = SIZE[n], f = e.f ?? 0; return { i: e.i ?? 0, n, f, x: e.x ?? 0, z: e.z ?? 0, h, r, rt, m: m + l * f }; }
 
 /** Pose compacta: posição do corpo, olhar e dados do taco. */
 export const vPose = obj({
@@ -181,7 +185,7 @@ export function layoutError(table: 'pool9' | 'snooker12', bs: BallPos[]): string
 const w = num(-2500, 2500);
 const vReplay = obj({
   v: one(1), kind: one('sinucakrsk-replay'),
-  shot: obj({ table: one('pool9', 'snooker12'), mode: one(...MODES), before: vBalls, final: vBalls, strike: obj({ vx: num(-14, 14), vy: opt(num(0, 14)), vz: num(-14, 14), wx: w, wy: w, wz: w, miss: bool }), mods: obj({ brake: opt(arr(int(1, 15), 15)), rubber: opt(bool), wet: opt(arr(obj({ x: num(-3, 3), z: num(-2, 2), r: num(0, 0.4), d: num(0, 99) }), 8)) }), dir: num(-7, 7), elev: num(0, 1.45), seat: int(0, 3), by: str(18), score: num(0, 1000), label: str(120) }),
+  shot: obj({ table: one('pool9', 'snooker12'), mode: one(...MODES), before: vBalls, final: vBalls, strike: obj({ vx: num(-14, 14), vy: opt(num(0, 14)), vz: num(-14, 14), wx: w, wy: w, wz: w, miss: bool }), mods: obj({ brake: opt(arr(int(1, 15), 15)), rubber: opt(bool), wet: opt(arr(obj({ x: num(-3, 3), z: num(-2, 2), r: num(0, 0.4), d: num(0, 99) }), 8)), glass: opt(arr(obj({ i: int(0, 2 ** 31), n: int(0, 15), f: num(0, 1), x: num(-3, 3), z: num(-2, 2), h: num(0, 0.5), r: num(0, 0.1), rt: num(0, 0.1), m: num(0.01, 2) }), 40)) }), dir: num(-7, 7), elev: num(0, 1.45), seat: int(0, 3), by: str(18), score: num(0, 1000), label: str(120) }),
 });
 export function parseReplay(text: string): { file?: ReplayFile; err?: string } {
   if (text.length > MAX_REPLAY) return { err: 'Arquivo grande demais.' };

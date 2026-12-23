@@ -21,6 +21,8 @@ Unidades SI, passo fixo de 1/240 s, contato mais próximo resolvido primeiro den
 
 **Salto e saída da mesa:** a componente vertical da tacada comprime a bola contra a ardósia e a devolve para cima; em voo vale só a gravidade, com quiques amortecidos. Quem passa por cima da tabela gera o evento `off` e sai do jogo. O taco vai até cerca de 80°.
 
+**Garrafas na tabela:** para a bola em voo, cada uma é um cilindro de pé (ombro e gargalo) com massa própria. O choque tem restituição 0,4, desvia a bola e gera o evento `glass`. Cliente e servidor usam a mesma lista, ordenada por identificador.
+
 **Pano molhado:** cada poça é um círculo com atrito de rolamento maior (`WET_ROLL`), igual no cliente e no servidor.
 
 **Fora do modelo:** deformação, inclinação da mesa, desgaste do pano. A queda da bola pelo chão do salão é só visual.
