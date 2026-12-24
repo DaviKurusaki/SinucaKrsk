@@ -53,6 +53,8 @@ npm run dev
 
 **Cadeiras e chão molhado:** toda cadeira solta pode ser puxada, largada e usada em qualquer lugar do salão. Quem passa andando por uma poça escorrega e derruba o que tem na mão; devagar (Shift) ou agachado, passa.
 
+**Personagens:** em Personagem, aba Corpo, escolha uma das 22 pessoas realistas ou monte o seu do zero. Os bots são o Thomas, o Davi e o José, com rostos só deles, que piscam, mexem os olhos e falam: o Davi comemora quando acerta e reclama quando erra, o Thomas grita quando matam uma bola dele e o José comenta cada bola que cai. A voz usa o português do próprio navegador, quando existe, e desliga em Ajustes, aba Jogo.
+
 **Pod:** cada jogador tem o seu, com cor escolhida em Personagem, aba Acessórios. K tira do bolso; segurar enche o pulmão e soltar sopra para onde você olha. I troca o truque (a roda também, enquanto traga): baforada, argolas, argola gigante, argola dupla, água-viva, dragão, fantasma e tornado, que nasce no ponto do pano para onde você olha. Truque difícil pede mais fumaça, e quem puxa demais engasga. Na tabela, E deixa ou pega o pod; ele sai sozinho do caminho do taco. Argola que bate no pano se espalha, e na cara de alguém, estoura. Os bots têm o deles. É só visual: não mexe com a mira nem com as bolas.
 
 **Brinde e servir:** com uma bebida na mão, chegue perto de alguém. Dá para brindar com quem também tem a sua, ou servir um copo da sua garrafa a quem está de mãos vazias. O bot também bebe, brinda e aceita.
@@ -115,7 +117,7 @@ No Render, em **Environment**, troque `ALLOWED_ORIGINS` pelo endereço exato do 
 
 **Selo "Powered by Netlify":** a Netlify coloca esse selo por fora, ele não está no código. Para tirar: **Project configuration → General → Powered by Netlify badge**, desligue e salve.
 
-Um `git push` republica site e servidor. Quando o protocolo muda (agora é o 9), os dois precisam ser publicados juntos. Para voltar, use **Deploys → Publish deploy** no Netlify e **Rollback** no Render. Publicar o servidor encerra as salas abertas, porque elas ficam em memória.
+Um `git push` republica site e servidor. Quando o protocolo muda (agora é o 10), os dois precisam ser publicados juntos. Para voltar, use **Deploys → Publish deploy** no Netlify e **Rollback** no Render. Publicar o servidor encerra as salas abertas, porque elas ficam em memória.
 
 ## Limites dos planos gratuitos
 

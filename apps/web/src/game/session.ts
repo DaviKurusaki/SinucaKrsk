@@ -140,9 +140,9 @@ export class OnlineSession extends Session {
 }
 /** Os três da casa. Começam do padrão, e não do personagem de quem joga, para serem sempre os mesmos. */
 const TURMA: Record<Level, Partial<Look>> = {
-  facil: { hair: 9, beard: 5, brow: 2, skin: 2, eye: 0, hairC: 0, top: 3, jacketC: 1, pants: 0, pantsC: 1, shoes: 0, shoesC: 2, pierce: 4, metal: 1, ear: 1, watch: 0, build: 0.95, head: 1, height: 0.94 },
-  medio: { hair: 8, beard: 4, brow: 1, skin: 2, eye: 0, hairC: 1, top: 0, topC: 4, pants: 0, pantsC: 4, shoes: 0, shoesC: 0, pierce: 1, metal: 0, ear: 2, neck: 2, mark: 3, watch: 0, build: 0.12, head: 2, height: 1.05, cueBody: 1, tattoo: 5, tatSide: 2, cueText: 'DAVI', engrave: 2 },
-  dificil: { hair: 7, beard: 0, brow: 2, skin: 4, eye: 0, hairC: 0, top: 0, topC: 1, pants: 1, pantsC: 1, shoes: 0, shoesC: 2, metal: 1, ear: 1, neck: 2, watch: 2, build: 0, head: 2, height: 1.06, glove: 1, cueBody: 3, cueCase: 1, cueText: 'JOSÉ', engrave: 1, frame: 1 },
+  facil: { pessoa: 25, hair: 9, beard: 5, brow: 2, skin: 2, eye: 0, hairC: 0, top: 3, jacketC: 1, pants: 0, pantsC: 1, shoes: 0, shoesC: 2, pierce: 4, metal: 1, ear: 1, watch: 0, build: 0.95, head: 1, height: 0.94 },
+  medio: { pessoa: 23, hair: 8, beard: 4, brow: 1, skin: 2, eye: 0, hairC: 1, top: 0, topC: 4, pants: 0, pantsC: 4, shoes: 0, shoesC: 0, pierce: 1, metal: 0, ear: 2, neck: 2, mark: 3, watch: 0, build: 0.12, head: 2, height: 1.05, cueBody: 1, tattoo: 5, tatSide: 2, cueText: 'DAVI', engrave: 2 },
+  dificil: { pessoa: 24, hair: 7, beard: 0, brow: 2, skin: 4, eye: 0, hairC: 0, top: 0, topC: 1, pants: 1, pantsC: 1, shoes: 0, shoesC: 2, metal: 1, ear: 1, neck: 2, watch: 2, build: 0, head: 2, height: 1.06, glove: 1, cueBody: 3, cueCase: 1, cueText: 'JOSÉ', engrave: 1, frame: 1 },
 };
 export const botLook = (l: Level): Look => ({ ...DEFAULT_LOOK, ...TURMA[l], name: LEVELS[l].name });
 export { teamOf, rng };

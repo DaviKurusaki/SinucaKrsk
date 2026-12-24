@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MODULES, Match, type Mode } from '@krsk/rules';
 import { DEFAULT_LOOK, LOOK_OPTS, PODS, encodeClient, parseClient, parseLook } from '@krsk/protocol';
 import { Gesto } from '../apps/web/src/core/gesto.ts';
+import { FALAS, daBola } from '../apps/web/src/game/falas.ts';
 import { measure, nextQuality, pickQuality } from '../apps/web/src/game/teste.ts';
 
 const order = (m: Mode, seed: number) => MODULES[m].rack(seed).filter((b) => b.n).sort((a, b) => (Math.abs(a.x - b.x) > 0.01 ? a.x - b.x : a.z - b.z)).map((b) => b.n);
@@ -51,4 +52,10 @@ describe('pod', () => {
     expect(parseClient(encodeClient('fx', { e: { k: 'fumaca', n: 7, f: 0.9, x: 0.1, y: 0.79, z: 0.2 } }))).toMatchObject({ e: { k: 'fumaca', n: 7 } }); expect(parseClient(encodeClient('fx', { e: { k: 'fumaca', n: 1, f: 2 } }))).toBeNull();
     const old: Record<string, unknown> = { ...DEFAULT_LOOK }; delete old.pod; expect(parseLook(old)).toMatchObject({ pod: 0 }); expect(parseLook({ ...DEFAULT_LOOK, pod: LOOK_OPTS.pod })).toBeNull(); expect(PODS.length).toBe(LOOK_OPTS.pod);
   });
+});
+
+describe('falas e pessoas', () => {
+  it('cada amigo fala na hora combinada', () => { expect(FALAS.medio.acertou!.map((f) => f[0])).toEqual(['Vai tomano!', 'Mirado, paizão!']); expect(FALAS.medio.errou![0][0]).toBe('Não cago uma!'); expect(FALAS.facil.mataramMinha![0][0]).toBe('Gremioooo!'); expect(FALAS.dificil.bola![0][0]).toBe('Por mim!'); });
+  it('sabe de quem é a bola', () => { expect(daBola(3, 'lisas')).toBe(true); expect(daBola(12, 'lisas')).toBe(false); expect(daBola(12, 'listradas')).toBe(true); expect(daBola(8, 'listradas')).toBe(false); expect(daBola(4, 'pares')).toBe(true); expect(daBola(5, 'pares')).toBe(false); expect(daBola(5, 'impares')).toBe(true); expect(daBola(9, null)).toBe(true); });
+  it('pessoa realista viaja no personagem e tem limite', () => { expect(parseLook({ ...DEFAULT_LOOK, pessoa: 22 })).toMatchObject({ pessoa: 22 }); expect(parseLook({ ...DEFAULT_LOOK, pessoa: 23 })).toBeNull(); const old: Record<string, unknown> = { ...DEFAULT_LOOK }; delete old.pessoa; expect(parseLook(old)).toMatchObject({ pessoa: 1 }); });
 });

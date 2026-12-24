@@ -14,12 +14,23 @@ interface Part { geo: THREE.BufferGeometry; mat: THREE.Material; liquid?: boolea
 function fluted() { const g = lathe([[0, 0.004], [0.025, 0.004], [0.032, 0.095], [0.034, 0.098], [0.0345, 0.096], [0.0335, 0.07], [0.029, 0.01], [0.027, 0], [0, 0]], 40), q = g.attributes.position; for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), r = Math.hypot(x, z), a = Math.atan2(z, x); if (y > 0.003 && y < 0.074 && r > 0.026) { const k = 1 - 0.055 * Math.abs(Math.cos(a * 5)); q.setX(i, x * k); q.setZ(i, z * k); } } g.computeVertexNormals(); return g; }
 const can = () => tex(canvas(512, 256, (c) => { const g = c.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#1f8a3f'); g.addColorStop(1, '#0f5a2a'); c.fillStyle = g; c.fillRect(0, 0, 512, 256); c.textAlign = 'center'; c.textBaseline = 'middle'; for (const x of [128, 384]) { c.fillStyle = '#c4241f'; c.beginPath(); c.ellipse(x, 120, 84, 48, -0.12, 0, 7); c.fill(); c.fillStyle = '#fff6da'; c.font = '46px Bevan, serif'; c.fillText('Tucano', x, 122, 150); c.fillStyle = '#ffd34a'; c.font = '700 22px "Barlow Semi Condensed"'; c.fillText('GUARANÁ DA CASA', x, 200); } }), [1, 1]);
 const water = () => tex(canvas(512, 96, (c) => { c.fillStyle = '#e8f3fa'; c.fillRect(0, 0, 512, 96); c.fillStyle = '#2b7fc0'; c.fillRect(0, 70, 512, 26); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 40px "Barlow Semi Condensed"'; for (const x of [128, 384]) c.fillText('ÁGUA MINERAL', x, 38); }), [1, 1]);
-/** O líquido é um cilindro de altura 1, esticado conforme o nível. */
-const fill = (r: number) => new THREE.CylinderGeometry(r, r, 1, 18).translate(0, 0.5, 0);
-const LEVEL = [{ r: 0.0282, y: 0.005, h: 0.15 }, { r: 0.0275, y: 0.006, h: 0.078 }, { r: 0.031, y: 0.008, h: 0.052 }, { r: 0.001, y: 0.01, h: 0.01 }, { r: 0.0295, y: 0.004, h: 0.155 }];
+/** O líquido é um cilindro de altura 1, esticado conforme o nível. Nas garrafas ele afina junto com o ombro e o gargalo; sem isso, a cerveja cheia furava o vidro. */
+const fill = (r: number, tall = false) => new THREE.CylinderGeometry(r, r, 1, 18, tall ? 22 : 1).translate(0, 0.5, 0);
+/** Raio por dentro do vidro em alturas crescentes, a partir da base da garrafa. */
+const INSIDE: Record<number, [number, number][]> = { 0: [[0, 0.0262], [0.007, 0.0288], [0.122, 0.0288], [0.146, 0.0248], [0.168, 0.0146], [0.19, 0.0108], [0.23, 0.0104]], 4: [[0, 0.0262], [0.008, 0.0298], [0.05, 0.0284], [0.06, 0.0298], [0.13, 0.0298], [0.158, 0.0243], [0.178, 0.0118], [0.2, 0.0118]] };
+function follow(m: THREE.Material, k: number) {
+  const p = INSIDE[k]; if (!p) return m; const steps = p.slice(1).map(([y, r], i) => `r=mix(r,${r.toFixed(5)},clamp((y-${p[i][0].toFixed(4)})/${(y - p[i][0]).toFixed(4)},0.,1.));`).join(''); m.customProgramCacheKey = () => 'gole' + k;
+  m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+{float sy=length(modelMatrix[1].xyz);
+#ifdef USE_INSTANCING
+sy=length(instanceMatrix[1].xyz);
+#endif
+float y=position.y*sy+${LEVEL[k].y.toFixed(4)},r=${p[0][1].toFixed(5)};${steps}transformed.xz*=r/${LEVEL[k].r.toFixed(5)};}`); }; return m;
+}
+const LEVEL = [{ r: 0.0282, y: 0.005, h: 0.178 }, { r: 0.0258, y: 0.006, h: 0.078 }, { r: 0.031, y: 0.008, h: 0.052 }, { r: 0.001, y: 0.01, h: 0.01 }, { r: 0.0295, y: 0.004, h: 0.166 }];
 function partsOf(k: number): Part[] {
-  const clear = (color: string, opacity: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.06, transparent: true, opacity, side: THREE.DoubleSide, envMapIntensity: 1.6, depthWrite: false }), liq: Part = { geo: fill(LEVEL[k].r), mat: std({ color: VESSELS[k].liquid, roughness: 0.25, ...(k < 2 && { emissive: '#5a2c00', emissiveIntensity: 0.35 }) }), liquid: true };
-  if (k === 0) return [liq, { geo: bottleGeo(20), mat: clear('#4a2207', 0.62), order: 2 }, { geo: new THREE.CylinderGeometry(0.0309, 0.0309, 0.062, 20, 1, true).translate(0, 0.072, 0), mat: std({ map: beerLabel(), roughness: 0.8 }) }];
+  const clear = (color: string, opacity: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.06, transparent: true, opacity, side: THREE.DoubleSide, envMapIntensity: 1.6, depthWrite: false }), liq: Part = { geo: fill(LEVEL[k].r, k in INSIDE), mat: follow(k in INSIDE ? new THREE.MeshLambertMaterial(k ? { color: VESSELS[k].liquid } : { color: '#a85a0a', emissive: '#5a2c00', emissiveIntensity: 0.3 }) : std({ color: VESSELS[k].liquid, roughness: 0.25, ...(k < 2 && { emissive: '#5a2c00', emissiveIntensity: 0.35 }) }), k), liquid: true };
+  if (k === 0) return [liq, { geo: bottleGeo(20), mat: clear('#3d1b06', 0.7), order: 2 }, { geo: new THREE.CylinderGeometry(0.0309, 0.0309, 0.062, 20, 1, true).translate(0, 0.072, 0), mat: std({ map: beerLabel(), roughness: 0.8 }) }];
   if (k === 1) return [liq, { geo: fluted(), mat: clear('#dfeaea', 0.34), order: 2 }];
   if (k === 2) { const white = std({ color: '#f1ede2', roughness: 0.35, side: THREE.DoubleSide }), ring = new THREE.TorusGeometry(0.017, 0.0045, 8, 18).translate(0.045, 0.036, 0); return [liq, { geo: lathe([[0, 0.006], [0.026, 0.006], [0.035, 0.03], [0.038, 0.071], [0.036, 0.072], [0.0405, 0.068], [0.0375, 0.028], [0.027, 0.002], [0, 0]], 28), mat: white }, { geo: ring, mat: white }]; }
   if (k === 3) { const al = std({ color: '#c3c8ca', metalness: 0.85, roughness: 0.28 }); return [{ geo: new THREE.CylinderGeometry(0.033, 0.033, 0.1, 24, 1, true).translate(0, 0.061, 0), mat: std({ map: can(), roughness: 0.35, metalness: 0.3 }) }, { geo: lathe([[0.033, 0.111], [0.0285, 0.121], [0.0275, 0.122], [0.026, 0.119], [0, 0.119]], 24), mat: al }, { geo: lathe([[0, 0.003], [0.026, 0], [0.033, 0.011]], 24), mat: al }, { geo: new THREE.CylinderGeometry(0.008, 0.008, 0.001, 12).scale(1, 1, 1.4).translate(0, 0.1195, 0.013), mat: std({ color: '#1b1b1b' }) }]; }
@@ -30,6 +41,8 @@ const liquidM = (k: number, f: number) => M2.makeScale(1, Math.max(0.0001, LEVEL
 /** Uma peça para a mão ou em queda. `level(f)` ajusta o líquido. */
 export function makeVessel(k: number) {
   const g = new THREE.Group(); let liq: THREE.Mesh | null = null; for (const p of partsOf(k)) { const m = new THREE.Mesh(p.geo, p.mat); if (p.order) m.renderOrder = p.order; else m.castShadow = true; if (p.liquid) { liq = m; m.matrixAutoUpdate = false; } g.add(m); }
+  // tampinha: só na garrafa que acabou de sair da geladeira
+  if (k === 0) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.0145, 0.0158, 0.0085, 21), std({ color: '#c9a53a', roughness: 0.35, metalness: 0.6 })); c.position.y = BOTTLE.h - 0.0015; c.visible = false; g.add(c); g.userData.cap = (on: boolean) => { c.visible = on; }; }
   g.userData.level = (f: number) => { if (liq) { liq.visible = f > 0.01; liq.matrix.copy(liquidM(k, f)); liq.matrixWorldNeedsUpdate = true; } }; return g;
 }
 export interface Stood { i: number; n: number; f: number; x: number; z: number }

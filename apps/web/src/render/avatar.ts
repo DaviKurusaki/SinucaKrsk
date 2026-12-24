@@ -13,11 +13,11 @@ import { DRAWN, TATTOO_GLSL, tattooMap } from './tatuagem.ts';
 import type { Prop } from './props.ts';
 import { VESSELS } from './copa.ts';
 import { POD } from './pod.ts';
+import { FACE, loadPerson, personMaterial, personNow, type Face, type Pessoa, type Rig } from './pessoa.ts';
 
 type V = THREE.Vector3; type Qt = THREE.Quaternion;
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 interface Part { pos: Float32Array; geo: THREE.BufferGeometry }
-interface Rig { names: string[]; parent: number[]; rest: V[]; restQ: Qt[]; idx: Record<string, number> }
 let rig: Rig | null = null; const parts = new Map<string, Part>(); let loading: Promise<void> | null = null;
 
 /** Carrega o GLB uma vez e devolve as posições em metros, desfazendo a quantização. */
@@ -141,15 +141,18 @@ export function stance(spec: TableSpec, a: { x: number; z: number; dir: number }
 export class Avatar {
   group = new THREE.Group(); look: Look; meshes: THREE.SkinnedMesh[] = []; private bones: THREE.Bone[] = []; private skel!: THREE.Skeleton; private dq: Qt[] = []; private tq: Qt[] = []; private hipsOff = v(); private P: V[] = [];
   private phase = Math.random() * 6; private t = Math.random() * 20; gaze = v(0, 0, 1); lefty = false; headParts: THREE.Mesh[] = []; self = false; private lodNow = -1; private far: THREE.SkinnedMesh | null = null; private farMat: THREE.Material | null = null; private shMat: THREE.Material | null = null; cueTip = v(); cueDir = v(0, 0, 1); cueOn = false; private gt = 0; private lastG: string | undefined; private fresh = true; chalkPos: V | null = null; chalkQ = new THREE.Quaternion(); /** Tempo esfregando o giz, ou -1. */ rub = -1; cueRoll = 0; bottlePos: V | null = null; bottleQ = new THREE.Quaternion(); podPos: V | null = null; podQ = new THREE.Quaternion(); /** Objeto pequeno na mão. */ prop: { k: Prop; p: V; q: Qt } | null = null; private cube: { s: 'L' | 'R'; at: V; q: Qt } | null = null; private held: { k: Prop; s: 'L' | 'R' } | null = null; get gestT() { return this.gt; } headPos = v(0, 1.62, 0);
+  /** Esqueleto em uso: o do corpo montado ou o da pessoa. */ private R: Rig = rig!; person: Pessoa | null = null; private porte = { value: 0 };
   constructor(look: Look) { this.look = look; this.rebuild(look); }
 
   /** Monta as peças escolhidas sobre um esqueleto compartilhado. */
   rebuild(look: Look) {
-    this.look = look; this.skel?.dispose(); for (const m of this.meshes) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } this.dropFar(); this.group.clear(); this.meshes = []; this.headParts = []; this.lodNow = -1; this.faded = 1; this.fresh = true;
+    this.look = look; this.skel?.dispose(); this.shed(); this.dropFar(); this.group.clear(); this.meshes = []; this.headParts = []; this.lodNow = -1; this.faded = 1; this.fresh = true;
     if (!rig) return;
-    const R = rig; this.bones = R.names.map((n) => { const b = new THREE.Bone(); b.name = n; return b; }); R.parent.forEach((p, i) => { if (p >= 0) this.bones[p].add(this.bones[i]); else this.group.add(this.bones[i]); });
+    const who = look.pessoa ? personNow(look.pessoa) : null; if (look.pessoa && !who) void loadPerson(look.pessoa).then((q) => { if (q && !this.gone && this.look.pessoa === look.pessoa) this.rebuild(this.look); });
+    this.person = who; const R = (this.R = who?.rig ?? rig); this.bones = R.names.map((n) => { const b = new THREE.Bone(); b.name = n; return b; }); R.parent.forEach((p, i) => { if (p >= 0) this.bones[p].add(this.bones[i]); else this.group.add(this.bones[i]); });
     this.skel = new THREE.Skeleton(this.bones, R.rest.map((p, i) => new THREE.Matrix4().compose(p, R.restQ[i], v(1, 1, 1)).invert()));
     this.dq = R.rest.map(() => new THREE.Quaternion()); this.tq = R.rest.map(() => new THREE.Quaternion()); this.P = R.rest.map((p) => p.clone());
+    if (who) return this.dress(who);
     const c = (k: keyof typeof PALETTES) => PALETTES[k][look[k]], jacket = look.top === 2;
     const lows: THREE.BufferGeometry[] = [];
     const low = (g: THREE.BufferGeometry, k: THREE.Color, pat = false) => { const v0 = g.attributes.color, N = g.attributes.position.count, a = new Float32Array(N * 3); for (let i = 0; i < N; i++) { a[i * 3] = k.r * (v0 ? v0.getX(i) : 1); a[i * 3 + 1] = k.g * (v0 ? v0.getY(i) : 1); a[i * 3 + 2] = k.b * (v0 ? v0.getZ(i) : 1); } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.setAttribute('aP', new THREE.BufferAttribute(new Float32Array(N).fill(pat ? 1 : 0), 1)); lows.push(g); return g; };
@@ -182,6 +185,25 @@ export class Avatar {
     this.far = new THREE.SkinnedMesh(fg, this.shMat); this.far.bind(this.skel, new THREE.Matrix4()); this.far.castShadow = this.far.receiveShadow = true; this.far.frustumCulled = false; this.group.add(this.far);
     this.group.scale.setScalar(look.height); this.setLod(0); this.setSelf(this.self);
   }
+  private gone = false;
+  /** A malha das pessoas é compartilhada entre quem as usa: só o material é de cada um. */
+  private shed() { for (const m of this.meshes) { if (!this.person) m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }
+  private dress(q: Pessoa) {
+    for (const p of q.parts) { const m = new THREE.SkinnedMesh(p.geo, personMaterial(q, p.k, this.porte)); m.bind(this.skel, new THREE.Matrix4()); m.receiveShadow = true; m.castShadow = p.k !== 'opacity' && p.k !== 'metal'; m.frustumCulled = false; if (p.geo.morphAttributes.position) m.morphTargetInfluences = FACE.map(() => 0); this.group.add(m); this.meshes.push(m); if (p.k !== 'body') this.headParts.push(m); }
+    this.group.scale.setScalar(this.look.height); this.setSelf(this.self);
+  }
+  /** Rosto: quanto de cada expressão se quer agora; a pele chega lá suavemente. */
+  private face: Record<Face, number> = Object.fromEntries(FACE.map((k) => [k, 0])) as Record<Face, number>; private faceNow = FACE.map(() => 0); private blinkAt = 1 + Math.random() * 3; private dart = v(); private dartAt = 0; private talkT = 0; private talkN = 0;
+  /** Mexe a boca por `s` segundos. */ talk(s: number) { this.talkT = s; }
+  private express2(dt: number, g: string | undefined, t: number, drunk: number) {
+    const F = this.face; for (const k of FACE) F[k] = 0; if ((this.blinkAt -= dt) < 0) { if (this.blinkAt < -0.13) this.blinkAt = 1.6 + Math.random() * 3.6; else F.piscaL = F.piscaR = 1; } F.olho = 0.35 * drunk; F.sorriso = 0.25 * drunk;
+    if (g === 'comemorar' || g === 'brindar' || g === 'aceno' || g === 'joinha' || (g && DANCE.has(g))) F.sorriso = 0.75; if (g === 'palmas') F.sorriso = 0.5; if (g === 'testa') { F.bravo = 0.8; F.triste = 0.5; F.piscaL = F.piscaR = 0.85; } if (g === 'tragar') { F.bico = 0.7; F.olho = 0.3; } if (g === 'baforar') { F.oh = 0.75 * ease(t, 0.1, 0.25) * (1 - ease(t, 1.1, 1.5)); F.bico = 0.35; } if (g === 'tossir') { F.boca = 0.35 + 0.3 * Math.sin(t * 23); F.piscaL = F.piscaR = 0.7; F.bravo = 0.5; }
+    if (g === 'beber') { const w = ease(t, 0.5, 0.8) * (1 - ease(t, 2, 2.4)); F.bico = 0.6 * w; F.boca = 0.12 * w; } if (g === 'comer' && t > 1.1) F.boca = 0.16 + 0.14 * Math.sin(t * 14); if (g === 'silencio') F.bico = 0.6; if (g === 'escorregar') { F.susto = 0.9; F.boca = 0.5 * (1 - ease(t, 0.8, 1.6)); } if (g === 'atirar') F.bravo = 0.5;
+    if (this.talkT > 0) { this.talkT -= dt; this.talkN += dt; const n = this.talkN, a = Math.max(0, Math.sin(n * 17) * 0.6 + Math.sin(n * 27.3 + 1) * 0.5), e = Math.min(1, this.talkT * 5); F.aa = Math.max(F.aa, a * 0.8 * e); F.oh = Math.max(F.oh, Math.max(0, Math.sin(n * 9.1 + 2)) * 0.45 * e); F.ih = Math.max(0, Math.sin(n * 13.7)) * 0.35 * e; F.susto = 0.25 * e; }
+    if ((this.dartAt -= dt) < 0) { this.dartAt = 0.5 + Math.random() * 1.9; this.dart.set((Math.random() - 0.5) * 0.10, (Math.random() - 0.5) * 0.05, 0); }
+    FACE.forEach((k, i) => { this.faceNow[i] += (F[k] - this.faceNow[i]) * (1 - Math.exp(-dt * (i < 2 ? 45 : this.talkT > 0 && i < 6 ? 30 : 11))); }); for (const m of this.meshes) if (m.morphTargetInfluences) this.faceNow.forEach((x, i) => { m.morphTargetInfluences![i] = x; });
+    const hq = this.tq[this.i('head')], gz = this.gaze.clone().add(this.dart), eq = hq.clone().multiply(new THREE.Quaternion().setFromUnitVectors(FW, gz.set(clamp(gz.x, -0.42, 0.42), clamp(gz.y, -0.28, 0.28), 1).normalize())); this.set('eyeL', eq); this.set('eyeR', eq); this.porte.value = (this.look.build - 0.4) * 1.05;
+  }
   /** Proporções: corpo cresce ao longo da normal, rosto é deformado por funções suaves. Camadas usam o mesmo deslocamento. */
   private shape(g: THREE.BufferGeometry, src: Float32Array, name: string) {
     const L = this.look, p = g.attributes.position.array as Float32Array, n = g.attributes.normal.array as Float32Array, f = L.sex === 1, b = L.build - 0.4, bump = (d: number, w: number) => Math.exp(-(d * d) / (w * w)); p.set(src);
@@ -213,19 +235,19 @@ export class Avatar {
   }
   private dropFar() { this.far?.geometry.dispose(); this.farMat?.dispose(); this.shMat?.dispose(); this.far = null; }
   /** 0: peças detalhadas; 1: corpo fundido; 2: fora da tela, só sombra. */
-  setLod(n: number) { if (n === this.lodNow || !this.far) return; this.lodNow = n; for (const m of this.meshes) m.visible = n === 0; this.far.material = n === 1 ? this.farMat! : this.shMat!; }
+  setLod(n: number) { if (this.person) return; if (n === this.lodNow || !this.far) return; this.lodNow = n; for (const m of this.meshes) m.visible = n === 0; this.far.material = n === 1 ? this.farMat! : this.shMat!; }
   /** Em primeira pessoa a cabeça não é desenhada, mas segue projetando sombra e aparecendo no espelho. */
   setSelf(on: boolean) { this.self = on; for (const m of this.headParts) { const t = m.material as THREE.Material; t.colorWrite = t.depthWrite = !on; } }
   private faded = 1;
-  fade(o: number) { if (o === this.faded || !this.farMat) return; this.faded = o; for (const t of [...this.meshes.map((m) => m.material as THREE.MeshStandardMaterial), this.farMat]) { const tr = o < 0.99; if (t.transparent !== tr) { t.transparent = tr; t.needsUpdate = true; } t.opacity = o; } }
-  dispose() { this.dropFar(); for (const m of this.meshes) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } this.skel?.dispose(); this.group.removeFromParent(); }
+  fade(o: number) { if (o === this.faded || (!this.farMat && !this.person)) return; this.faded = o; for (const t of [...this.meshes.map((m) => m.material as THREE.MeshStandardMaterial), ...(this.farMat ? [this.farMat] : [])]) { const tr = o < 0.99; if (t.transparent !== tr) { t.transparent = tr; t.needsUpdate = true; } t.opacity = o; } }
+  dispose() { this.gone = true; this.dropFar(); this.shed(); this.skel?.dispose(); this.group.removeFromParent(); }
 
-  private i(n: string) { return rig!.idx[n]; }
+  private i(n: string) { return this.R.idx[n]; }
   private set(n: string, q: Qt) { this.tq[this.i(n)].copy(q); }
   /** Posição do osso a partir das rotações alvo já definidas dos ancestrais. */
-  private at(n: string, D = this.tq): V { const R = rig!, k = this.i(n), p = R.parent[k]; if (p < 0) return this.P[k]; return this.P[k].copy(R.rest[k]).sub(R.rest[p]).applyQuaternion(D[p]).add(this.at(R.names[p], D)); }
+  private at(n: string, D = this.tq): V { const R = this.R, k = this.i(n), p = R.parent[k]; if (p < 0) return this.P[k]; return this.P[k].copy(R.rest[k]).sub(R.rest[p]).applyQuaternion(D[p]).add(this.at(R.names[p], D)); }
   private limb(a: string, b: string, c: string, rd: V, rh: V, T: V, pole: V, max = 0.995) {
-    const R = rig!, S = this.at(a).clone(), la = R.rest[this.i(a)].distanceTo(R.rest[this.i(b)]), lb = R.rest[this.i(b)].distanceTo(R.rest[this.i(c)]), to = T.clone().sub(S), d = clamp(to.length(), Math.abs(la - lb) + 0.02, (la + lb) * max); to.normalize();
+    const R = this.R, S = this.at(a).clone(), la = R.rest[this.i(a)].distanceTo(R.rest[this.i(b)]), lb = R.rest[this.i(b)].distanceTo(R.rest[this.i(c)]), to = T.clone().sub(S), d = clamp(to.length(), Math.abs(la - lb) + 0.02, (la + lb) * max); to.normalize();
     const ca = (la * la + d * d - lb * lb) / (2 * la * d), h = Math.sqrt(Math.max(0, 1 - ca * ca)) * la, pp = pole.clone().addScaledVector(to, -pole.dot(to)).normalize(), E = S.clone().addScaledVector(to, ca * la).addScaledVector(pp, h), W = S.clone().addScaledVector(to, d), u = E.clone().sub(S).normalize(), f = W.clone().sub(E).normalize(), hg = u.clone().cross(f); if (hg.lengthSq() < 1e-5) hg.copy(pp).cross(u).negate(); hg.normalize();
     this.set(a, delta(rd, rh, u, hg)); const f0 = R.rest[this.i(c)].clone().sub(R.rest[this.i(b)]).normalize(); this.set(b, delta(f0, rh, f, hg)); return { E, W, f, hg };
   }
@@ -233,9 +255,9 @@ export class Avatar {
     const a0 = A[s], hinge = a0.clone().cross(FW).normalize(), r = this.limb('uarm' + s, 'farm' + s, 'hand' + s, a0, hinge, T, pole);
     // Metade da torção do punho vai para o antebraço.
     const fq = this.tq[this.i('farm' + s)], b1 = BN[s].clone().applyQuaternion(fq), b2 = BN[s].clone().applyQuaternion(handQ), p1 = b1.addScaledVector(r.f, -b1.dot(r.f)).normalize(), p2 = b2.addScaledVector(r.f, -b2.dot(r.f)).normalize(), ang = Math.atan2(p1.clone().cross(p2).dot(r.f), clamp(p1.dot(p2), -1, 1));
-    fq.premultiply(new THREE.Quaternion().setFromAxisAngle(r.f, clamp(ang * 0.6, -1.5, 1.5))); this.set('hand' + s, handQ);
+    const tw = new THREE.Quaternion().setFromAxisAngle(r.f, clamp(ang * (this.person ? 0.85 : 0.6), -1.7, 1.7)); /* nas pessoas o giro é de um osso próprio, que cresce até o punho: a manga não torce no cotovelo */ if (this.person) this.set('tw' + s, tw.multiply(fq)); else fq.premultiply(tw); this.set('hand' + s, handQ);
   }
-  private leg(s: 'L' | 'R', T: V, toeYaw: number, pitch = 0) { const r0 = rig!, rd = r0.rest[this.i('shin' + s)].clone().sub(r0.rest[this.i('thigh' + s)]).normalize(), hinge = rd.clone().cross(v(0, 0, -1)).normalize(), fw = v(Math.sin(toeYaw), 0, Math.cos(toeYaw)); this.limb('thigh' + s, 'shin' + s, 'foot' + s, rd, hinge, T, fw, 0.999); const q = RY(toeYaw).multiply(RX(pitch)); this.set('foot' + s, q); this.set('toe' + s, pitch > 0 ? RY(toeYaw).multiply(RX(pitch * 0.35)) : q); }
+  private leg(s: 'L' | 'R', T: V, toeYaw: number, pitch = 0) { const r0 = this.R, rd = r0.rest[this.i('shin' + s)].clone().sub(r0.rest[this.i('thigh' + s)]).normalize(), hinge = rd.clone().cross(v(0, 0, -1)).normalize(), fw = v(Math.sin(toeYaw), 0, Math.cos(toeYaw)); this.limb('thigh' + s, 'shin' + s, 'foot' + s, rd, hinge, T, fw, 0.999); const q = RY(toeYaw).multiply(RX(pitch)); this.set('foot' + s, q); this.set('toe' + s, pitch > 0 ? RY(toeYaw).multiply(RX(pitch * 0.35)) : q); }
   /** Dedos: flexão por falange e abertura lateral, relativas à mão. */
   private fingers(s: 'L' | 'R', H: Qt, curl: number[][], spread: number[]) {
     const ax = A[s].clone().cross(BN[s]).normalize().negate(), k = s === 'L' ? 1 : -1; // flexiona na direção da palma
@@ -313,11 +335,12 @@ export class Avatar {
       const gz = I.lookAt ? toL(I.lookAt).sub(v(0, 1.62, 0)).normalize().applyQuaternion(this.tq[this.i('head')].clone().invert()) : v(Math.sin(this.t * 0.37) * 0.08, 0, 1); if (gz.z > 0.5) this.gaze.lerp(gz.set(clamp(gz.x, -0.4, 0.4), clamp(gz.y, -0.3, 0.3), 1), 1 - Math.exp(-8 * dt));
     }
     if (!I.aim) this.object(I, off, -ms, toL, spine, headTo, relaxed, zero, hip);
+    if (this.person) this.express2(dt, g, this.gt, I.drunk ?? 0);
     // suaviza e grava nos ossos
-    const R = rig, f = this.fresh ? 1 : 1 - Math.exp(-k * dt); this.hipsOff.lerp(hip, f); this.fresh = false;
+    const R = this.R, f = this.fresh ? 1 : 1 - Math.exp(-k * dt); this.hipsOff.lerp(hip, f); this.fresh = false;
     for (let i = 0; i < R.names.length; i++) this.dq[i].slerp(this.tq[i], f);
     const wq: Qt[] = R.restQ.map((q, i) => this.dq[i].clone().multiply(q));
-    for (let i = 0; i < R.names.length; i++) { const p = R.parent[i], b = this.bones[i]; if (p < 0) { b.position.copy(this.hipsOff); b.quaternion.copy(wq[i]); } else { const iq = wq[p].clone().invert(); b.position.copy(R.rest[i]).sub(R.rest[p]); if (/^(farm|hand)/.test(R.names[i])) b.position.multiplyScalar(L.arms); b.position.applyQuaternion(R.restQ[p].clone().invert()); b.quaternion.copy(iq.multiply(wq[i])); } }
+    for (let i = 0; i < R.names.length; i++) { const p = R.parent[i], b = this.bones[i]; if (p < 0) { b.position.copy(this.hipsOff); b.quaternion.copy(wq[i]); } else { const iq = wq[p].clone().invert(); b.position.copy(R.rest[i]).sub(R.rest[p]); if (!this.person && /^(farm|hand)/.test(R.names[i])) b.position.multiplyScalar(L.arms); b.position.applyQuaternion(R.restQ[p].clone().invert()); b.quaternion.copy(iq.multiply(wq[i])); } }
     this.group.updateMatrixWorld(true); this.bones[this.i('head')].getWorldPosition(this.headPos);
     // o cubo segue a mão já suavizada, então nunca se solta dos dedos
     if (this.cube) { const c = this.cube, q = this.group.quaternion.clone().multiply(this.dq[this.i('hand' + c.s)]); this.chalkPos = this.boneWorld('hand' + c.s).add(c.at.applyQuaternion(q).multiplyScalar(this.look.height)); this.chalkQ.copy(q).multiply(c.q); }

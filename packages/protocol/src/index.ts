@@ -2,7 +2,7 @@
 import { POOL9, SNOOKER12, type BallPos, type Key, type SimEvent, type Stand } from '@krsk/physics';
 import { MODES, ONLINE_MODES, POWER_IDS, type DecisionOpt, type GameState, type MatchPublic, type Mode, type PowerId, type ShotRecord } from '@krsk/rules';
 
-export const PROTOCOL = 9;
+export const PROTOCOL = 10;
 export const MAX_MSG = 4096;
 export const MAX_REPLAY = 64 * 1024;
 
@@ -30,7 +30,7 @@ const tryV = <T>(v: V<T>, x: unknown): T | null => { try { return v(x); } catch 
 // ---- personagem ----
 export const LOOK_OPTS = {
   sex: 2, head: 4, hair: 10, beard: 6, brow: 3, glasses: 3, top: 4, pants: 2, shoes: 2, watch: 4, glove: 3, cueBody: 8, cueWrap: 6,
-  hat: 12, neck: 4, ear: 3, lens: 3, mark: 4, pattern: 6, tattoo: 10, tatSide: 3, pierce: 5, metal: 2, frame: 7, cueCase: 5, engrave: 4, pod: 8,
+  hat: 12, neck: 4, ear: 3, lens: 3, mark: 4, pattern: 6, tattoo: 10, tatSide: 3, pierce: 5, metal: 2, frame: 7, cueCase: 5, engrave: 4, pod: 8, /** 0: corpo montado no editor; daí em diante, uma pessoa realista. */ pessoa: 23,
 } as const;
 export const LOOK_COLORS = ['skin', 'eye', 'hairC', 'topC', 'jacketC', 'pantsC', 'shoesC', 'patC', 'hatC'] as const;
 export const PALETTES: Record<(typeof LOOK_COLORS)[number], string[]> = {
@@ -46,12 +46,12 @@ export const PALETTES: Record<(typeof LOOK_COLORS)[number], string[]> = {
 };
 /** `cueText`: o que está gravado no cabo do taco. */
 export type Look = { name: string; cueText: string; height: number; build: number; arms: number } & { -readonly [K in keyof typeof LOOK_OPTS]: number } & { [K in (typeof LOOK_COLORS)[number]]: number };
-export const DEFAULT_LOOK: Look = { name: 'Jogador', cueText: '', height: 1, build: 0.4, arms: 1, sex: 0, head: 0, hair: 1, beard: 0, brow: 1, glasses: 0, top: 2, pants: 0, shoes: 0, watch: 1, glove: 0, cueBody: 0, cueWrap: 0, skin: 2, eye: 0, hairC: 1, topC: 0, jacketC: 0, pantsC: 0, shoesC: 1, hat: 0, neck: 0, ear: 0, lens: 0, mark: 0, pattern: 0, tattoo: 0, pierce: 0, metal: 0, patC: 0, hatC: 0, tatSide: 0, frame: 0, cueCase: 0, engrave: 0, pod: 0 };
+export const DEFAULT_LOOK: Look = { name: 'Jogador', cueText: '', height: 1, build: 0.4, arms: 1, sex: 0, head: 0, hair: 1, beard: 0, brow: 1, glasses: 0, top: 2, pants: 0, shoes: 0, watch: 1, glove: 0, cueBody: 0, cueWrap: 0, skin: 2, eye: 0, hairC: 1, topC: 0, jacketC: 0, pantsC: 0, shoesC: 1, hat: 0, neck: 0, ear: 0, lens: 0, mark: 0, pattern: 0, tattoo: 0, pierce: 0, metal: 0, patC: 0, hatC: 0, tatSide: 0, frame: 0, cueCase: 0, engrave: 0, pod: 0, pessoa: 1 };
 const lookShape: Shape = { name: str(18, 1), cueText: str(16), height: num(0.84, 1.16), build: num(0, 1), arms: num(0.95, 1.05) };
 for (const k in LOOK_OPTS) lookShape[k] = int(0, LOOK_OPTS[k as keyof typeof LOOK_OPTS] - 1);
 for (const k of LOOK_COLORS) lookShape[k] = int(0, PALETTES[k].length - 1);
 /** Opções criadas depois da primeira versão: personagens salvos antes delas entram com o padrão, em vez de se perderem. */
-for (const k of ['hat', 'neck', 'ear', 'lens', 'mark', 'pattern', 'tattoo', 'pierce', 'metal', 'patC', 'hatC', 'tatSide', 'frame', 'cueCase', 'engrave', 'cueText', 'pod'] as const) { const v = lookShape[k]; lookShape[k] = (x) => v(x ?? DEFAULT_LOOK[k]); }
+for (const k of ['hat', 'neck', 'ear', 'lens', 'mark', 'pattern', 'tattoo', 'pierce', 'metal', 'patC', 'hatC', 'tatSide', 'frame', 'cueCase', 'engrave', 'cueText', 'pod', 'pessoa'] as const) { const v = lookShape[k]; lookShape[k] = (x) => v(x ?? DEFAULT_LOOK[k]); }
 export const vLook = obj(lookShape) as unknown as V<Look>;
 export const parseLook = (x: unknown): Look | null => { const l = tryV(vLook, x); return l && { ...l, name: cleanName(l.name) || 'Jogador', cueText: cleanName(l.cueText).slice(0, 16) }; };
 export const cleanName = (s: string) => s.normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 18);
