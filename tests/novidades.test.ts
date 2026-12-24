@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MODULES, Match, type Mode } from '@krsk/rules';
-import { DEFAULT_LOOK, LOOK_OPTS, encodeClient, parseClient, parseLook } from '@krsk/protocol';
+import { DEFAULT_LOOK, LOOK_OPTS, PODS, encodeClient, parseClient, parseLook } from '@krsk/protocol';
 import { Gesto } from '../apps/web/src/core/gesto.ts';
 import { measure, nextQuality, pickQuality } from '../apps/web/src/game/teste.ts';
 
@@ -39,4 +39,16 @@ describe('teste de desempenho', () => {
 describe('personagem novo', () => {
   it('completa quem foi salvo antes e limpa o nome do taco', () => { const old: Record<string, unknown> = { ...DEFAULT_LOOK, tattoo: 2, hat: 6 }; for (const k of ['tatSide', 'frame', 'cueCase', 'engrave', 'cueText']) delete old[k]; expect(parseLook(old)).toMatchObject({ tattoo: 2, hat: 6, frame: 0, cueCase: 0, cueText: '' }); expect(parseLook({ ...DEFAULT_LOOK, cueText: '<b>Zé</b>' })!.cueText).toBe('bZéb'); expect(parseLook({ ...DEFAULT_LOOK, cueText: 'x'.repeat(17) })).toBeNull(); for (const k of ['hat', 'tattoo', 'frame', 'cueCase'] as const) expect(parseLook({ ...DEFAULT_LOOK, [k]: LOOK_OPTS[k] })).toBeNull(); });
   it('pose com estojo e pedido de montagem são validados', () => { const p = { s: 'livre', x: 0, y: 0, z: 0, yaw: 0, pitch: 0, crouch: 0, sp: 0 }; expect(parseClient(encodeClient('pose', { p: { ...p, e: true, g: 'estojo' } }))).toMatchObject({ p: { e: true, g: 'estojo' } }); expect(parseClient(encodeClient('rack', { rev: 1, order: [1, 2, 3] }))).toMatchObject({ order: [1, 2, 3] }); for (const o of [[1, 2], [0, 1, 2], [1, 2, 16], Array(16).fill(1)]) expect(parseClient(encodeClient('rack', { rev: 1, order: o }))).toBeNull(); });
+});
+
+describe('pod', () => {
+  const pose = { s: 'livre', x: 0, y: 0, z: 0, yaw: 0, pitch: 0, crouch: 0, sp: 0 };
+  it('viaja na pose: na mão, na tabela ou no bolso', () => {
+    expect(parseClient(encodeClient('pose', { p: { ...pose, v: {}, g: 'tragar' } }))).toMatchObject({ p: { v: {}, g: 'tragar' } }); expect(parseClient(encodeClient('pose', { p: { ...pose, v: { x: 0.4, z: 0.74, a: 1.5 } } }))).toMatchObject({ p: { v: { x: 0.4, z: 0.74, a: 1.5 } } });
+    expect((parseClient(encodeClient('pose', { p: pose })) as { p: object }).p).not.toHaveProperty('v'); expect(parseClient(encodeClient('pose', { p: { ...pose, v: { x: 9, z: 0 } } }))).toBeNull();
+  });
+  it('o sopro é validado e a cor entra em personagem antigo', () => {
+    expect(parseClient(encodeClient('fx', { e: { k: 'fumaca', n: 7, f: 0.9, x: 0.1, y: 0.79, z: 0.2 } }))).toMatchObject({ e: { k: 'fumaca', n: 7 } }); expect(parseClient(encodeClient('fx', { e: { k: 'fumaca', n: 1, f: 2 } }))).toBeNull();
+    const old: Record<string, unknown> = { ...DEFAULT_LOOK }; delete old.pod; expect(parseLook(old)).toMatchObject({ pod: 0 }); expect(parseLook({ ...DEFAULT_LOOK, pod: LOOK_OPTS.pod })).toBeNull(); expect(PODS.length).toBe(LOOK_OPTS.pod);
+  });
 });

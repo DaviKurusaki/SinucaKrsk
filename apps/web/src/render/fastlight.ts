@@ -41,4 +41,6 @@ export function measureAmbient(r: THREE.WebGLRenderer, rt: THREE.WebGLCubeRender
   const n = rt.width, b = new Uint16Array(n * n * 4), h = THREE.DataUtils.fromHalfFloat;
   for (let f = 0; f < 6; f++) { r.readRenderTargetPixels(rt, 0, 0, n, n, b, f); let x = 0, y = 0, z = 0, c = 0; for (let i = 0; i < b.length; i += 4 * 7) { x += Math.min(4, h(b[i])); y += Math.min(4, h(b[i + 1])); z += Math.min(4, h(b[i + 2])); c++; } amb[f < 2 ? 1 - f : f].set(x, y, z).multiplyScalar((Math.PI * k) / c); }
 }
+/** Claridade geral do salão, medida na mesma captura. */
+export const ambientLevel = () => amb.reduce((a, q) => a + (q.x + q.y + q.z) / 18, 0);
 export const clearAmbient = () => amb.forEach((a) => a.set(0, 0, 0));

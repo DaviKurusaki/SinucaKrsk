@@ -19,6 +19,7 @@ export class Copa {
   /** Avisa os outros. */ send: (e: Fx) => void = () => {};
   /** Derramou no pano: quem derrubou avisa o árbitro. */ spill: (x: number, z: number, a: number) => void = () => {};
   hint: (s: string) => void = () => {};
+  /** Outras coisas deitadas na madeira, que também ocupam lugar: os pods. */ extra: () => { x: number; z: number }[] = () => [];
   private w: World;
   constructor(w: World) { this.w = w; this.root.add(this.stand.group); w.eng.scene.add(this.root); }
   clear() { this.items.clear(); this.touching.clear(); for (const d of this.drops) disposeTree(d.m); for (const q of this.mess) disposeTree(q.g); for (const b of this.balls.values()) b.m.removeFromParent(); this.drops = []; this.mess = []; this.balls.clear(); this.wet([]); this.dirty = true; }
@@ -28,7 +29,7 @@ export class Copa {
   spot(x: number, z: number, ok: (x: number, z: number) => boolean = () => true, skip = -1): { x: number; z: number } | null {
     const S = this.w.spec, L = S.length / 2, W = S.width / 2, m = 0.05 + (S.railWidth - 0.05) / 2, all: [number, number][] = [];
     for (const s of [-1, 1]) { for (let q = 0.17; q <= L - 0.16; q += 0.02) for (const t of [-1, 1]) all.push([q * t, s * (W + m)]); for (let q = 0; q <= W - 0.16; q += 0.02) all.push([s * (L + m), q], [s * (L + m), -q]); }
-    let b: { x: number; z: number } | null = null, bd = 1e9; const near = [...this.items.values()].filter((q) => q.i !== skip); for (const [px, pz] of all) { const d = Math.hypot(px - x, pz - z); if (d >= bd || near.some((q) => Math.hypot(q.x - px, q.z - pz) < GAP) || !ok(px, pz)) continue; bd = d; b = { x: px, z: pz }; } return b;
+    let b: { x: number; z: number } | null = null, bd = 1e9; const near = [...[...this.items.values()].filter((q) => q.i !== skip), ...this.extra()]; for (const [px, pz] of all) { const d = Math.hypot(px - x, pz - z); if (d >= bd || near.some((q) => Math.hypot(q.x - px, q.z - pz) < GAP) || !ok(px, pz)) continue; bd = d; b = { x: px, z: pz }; } return b;
   }
   put(n: number, f: number, x: number, z: number) { const q: Stood = this.r({ i: Math.floor(Math.random() * 2 ** 31), n, f, x, z }); this.items.set(q.i, q); this.dirty = true; this.send({ k: 'por', ...q }); return q.i; }
   take(i: number) { const q = this.items.get(i); if (!q) return null; this.items.delete(i); this.dirty = true; this.send({ k: 'tirar', i }); return q; }

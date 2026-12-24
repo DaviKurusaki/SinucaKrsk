@@ -12,6 +12,7 @@ Atualizado em 23/12/2026.
 - **Festa:** tontura leve, brinde, bot que bebe, petiscos nos cinco salões, churrasqueira que acende, assa e queima, dez gestos novos (quatro danças); tudo visível no online (protocolo 7)
 - **Copa:** cinco bebidas, garrafas sem limite na tabela, taco e bola que derrubam, poça que freia a bola, copo que quebra, servir os amigos, café contra a tontura
 - **Farra:** oito tralhas para atirar (sem mexer nas bolas), cadeiras que se puxam nos cinco salões, escorregão na poça
+- **Pod:** um por jogador, na mão, no bolso ou na tabela, oito truques de fumaça, tosse, oito cores, bots que usam; visível no online (protocolo 9)
 - **Bots:** Thomas (fácil), Davi (médio) e José (difícil), com rosto e porte próprios
 - **Salto, massé e bola no chão:** taco em pé, bola que sai da mesa, rola pelo salão e volta pela mão
 - **Quadro de giz e máquina de pelúcias** nos cinco salões; quadro compartilhado no online
@@ -25,14 +26,14 @@ Atualizado em 23/12/2026.
 - **Cinco salões**: três inventados e dois refeitos por fotos, Parts Seals (galpão inteiro pela planta: mesa vermelha sob telha azul, churrasqueira, Belina, ping-pong, fornos, serra, eixos) e Zumm (bar de neon, mesa azul, fachada no menu), placar de parede real, letreiro que reage à série, som espacial e música gerados por código
 - **Online:** salas por convite, código ou lista, senha, equipes, espectadores, chat, silenciar, expulsar, reconexão por 60 s, abandono, bot substituto
 - **Arcade, tacada da noite, "Eu faria melhor", replay em arquivo, desafios, laboratório por código, Desafio da Meia-Noite**
-- **Publicação:** Netlify, Vercel, Render, ZIP, CI e migração Supabase escritos. No ar em sinucakrsk.netlify.app, com o servidor de salas no Render (protocolo 7 no ar; o repositório está no 8). Banco Supabase não ligado
+- **Publicação:** Netlify, Vercel, Render, ZIP, CI e migração Supabase escritos. No ar em sinucakrsk.netlify.app, com o servidor de salas no Render (o repositório está no protocolo 9). Banco Supabase não ligado
 
 ## Verificado
 
 | Prova | Onde | Resultado |
 |---|---|---|
-| Física, regras, bot, protocolo, servidor real | `npm test` | 105 testes passam |
-| Navegador contra o build final | `npm run test:e2e` | 30 testes passam |
+| Física, regras, bot, protocolo, servidor real | `npm test` | 107 testes passam |
+| Navegador contra o build final | `npm run test:e2e` | 33 testes passam |
 | Colisão frontal ideal | `tests/fisica.test.ts` | variação de energia abaixo de 1e-12 |
 | Puxada, parada, seguida | idem | branca para em −1,03 m, −0,09 m e +0,63 m (contato em −0,06 m) |
 | 800 tacadas ao acaso e 200 com bolas encostadas | idem | nenhuma bola escapa, nenhuma trava, sem ganho de energia |

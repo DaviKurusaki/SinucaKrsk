@@ -12,6 +12,7 @@ import { splitGlove } from './luva.ts';
 import { DRAWN, TATTOO_GLSL, tattooMap } from './tatuagem.ts';
 import type { Prop } from './props.ts';
 import { VESSELS } from './copa.ts';
+import { POD } from './pod.ts';
 
 type V = THREE.Vector3; type Qt = THREE.Quaternion;
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -122,9 +123,9 @@ const gloveOf = (n: string) => { let g = gloves.get(n); if (!g) gloves.set(n, (g
 const PINCH = { curl: [[0.153, 0.358, 0.706], [0.723, 0.513, -0.01], [0.669, 0.852, 0.293], [1.3, 1.35, 0.8], [1.35, 1.4, 0.85]], spread: [0.447, 0.166, -0.238, -0.12, -0.05], c: v(0.03075, -0.11854, 0.03553), f: v(-0.60935, -0.79286, 0.00806), n: v(0.73783, -0.57072, -0.36039) };
 
 export interface AimLine { cue: V; dir: number; elev: number; pull: number; ox: number; oy: number; rest: boolean }
-export interface AvatarInput { pos: V; yaw: number; pitch: number; crouch: number; speed: number; state: Pose['s']; aim: AimLine | null; gesture: Pose['g'] | undefined; hasCue: boolean; lookAt?: V | null; /** Quanto resta no que está na mão, e o que é (índice de `DRINKS`). */ bottle?: number | null; vessel?: number; /** Alvos da mão no mundo: puxador e garrafa, ou o ponto da tabela. */ reach?: V[] | null; /** Tontura, de 0 a 1. */ drunk?: number; /** O que se come é um espetinho. */ skewer?: boolean; /** Taco guardado no estojo. */ cased?: boolean }
+export interface AvatarInput { pos: V; yaw: number; pitch: number; crouch: number; speed: number; state: Pose['s']; aim: AimLine | null; gesture: Pose['g'] | undefined; hasCue: boolean; lookAt?: V | null; /** Quanto resta no que está na mão, e o que é (índice de `DRINKS`). */ bottle?: number | null; vessel?: number; /** Alvos da mão no mundo: puxador e garrafa, ou o ponto da tabela. */ reach?: V[] | null; /** Tontura, de 0 a 1. */ drunk?: number; /** O que se come é um espetinho. */ skewer?: boolean; /** Taco guardado no estojo. */ cased?: boolean; /** Pod na mão livre. */ pod?: boolean }
 /** Duração de cada gesto com objeto e o instante em que ele faz efeito. */
-export const ACTS = { giz: { dur: 3.3, at: 2.5 }, beber: { dur: 3, at: 1.9 }, pegar: { dur: 2.7, at: 1.15 }, apoiar: { dur: 1.2, at: 0.55 }, mexer: { dur: 1.5, at: 1.05 }, catar: { dur: 1.7, at: 0.8 }, servir: { dur: 2.2, at: 1.5 }, comer: { dur: 2.7, at: 1.6 }, brindar: { dur: 1.9, at: 0.7 }, escorregar: { dur: 2.5, at: 0.42 }, atirar: { dur: 0.9, at: 0.36 }, churras: { dur: 1.8, at: 0.8 }, estojo: { dur: 3.6, at: 1.75 } } as const;
+export const ACTS = { giz: { dur: 3.3, at: 2.5 }, beber: { dur: 3, at: 1.9 }, pegar: { dur: 2.7, at: 1.15 }, apoiar: { dur: 1.2, at: 0.55 }, mexer: { dur: 1.5, at: 1.05 }, catar: { dur: 1.7, at: 0.8 }, servir: { dur: 2.2, at: 1.5 }, comer: { dur: 2.7, at: 1.6 }, brindar: { dur: 1.9, at: 0.7 }, escorregar: { dur: 2.5, at: 0.42 }, atirar: { dur: 0.9, at: 0.36 }, churras: { dur: 1.8, at: 0.8 }, estojo: { dur: 3.6, at: 1.75 }, tragar: { dur: 5, at: 1.5 }, baforar: { dur: 1.7, at: 0.2 }, tossir: { dur: 2, at: 0.12 } } as const;
 /** Gestos que ocupam a mão da garrafa por conta própria. */
 const HANDS = new Set<string>(['aceno', 'joinha', 'palmas', 'giz', 'comemorar', 'testa', 'bracos', 'silencio', 'chamar', 'reverencia', 'atirar', ...DANCES]), DANCE = new Set<string>(DANCES);
 const ease = (t: number, a: number, b: number) => THREE.MathUtils.smoothstep(t, a, b);
@@ -139,7 +140,7 @@ export function stance(spec: TableSpec, a: { x: number; z: number; dir: number }
 
 export class Avatar {
   group = new THREE.Group(); look: Look; meshes: THREE.SkinnedMesh[] = []; private bones: THREE.Bone[] = []; private skel!: THREE.Skeleton; private dq: Qt[] = []; private tq: Qt[] = []; private hipsOff = v(); private P: V[] = [];
-  private phase = Math.random() * 6; private t = Math.random() * 20; gaze = v(0, 0, 1); lefty = false; headParts: THREE.Mesh[] = []; self = false; private lodNow = -1; private far: THREE.SkinnedMesh | null = null; private farMat: THREE.Material | null = null; private shMat: THREE.Material | null = null; cueTip = v(); cueDir = v(0, 0, 1); cueOn = false; private gt = 0; private lastG: string | undefined; private fresh = true; chalkPos: V | null = null; chalkQ = new THREE.Quaternion(); /** Tempo esfregando o giz, ou -1. */ rub = -1; cueRoll = 0; bottlePos: V | null = null; bottleQ = new THREE.Quaternion(); /** Objeto pequeno na mão. */ prop: { k: Prop; p: V; q: Qt } | null = null; private cube: { s: 'L' | 'R'; at: V; q: Qt } | null = null; private held: { k: Prop; s: 'L' | 'R' } | null = null; get gestT() { return this.gt; } headPos = v(0, 1.62, 0);
+  private phase = Math.random() * 6; private t = Math.random() * 20; gaze = v(0, 0, 1); lefty = false; headParts: THREE.Mesh[] = []; self = false; private lodNow = -1; private far: THREE.SkinnedMesh | null = null; private farMat: THREE.Material | null = null; private shMat: THREE.Material | null = null; cueTip = v(); cueDir = v(0, 0, 1); cueOn = false; private gt = 0; private lastG: string | undefined; private fresh = true; chalkPos: V | null = null; chalkQ = new THREE.Quaternion(); /** Tempo esfregando o giz, ou -1. */ rub = -1; cueRoll = 0; bottlePos: V | null = null; bottleQ = new THREE.Quaternion(); podPos: V | null = null; podQ = new THREE.Quaternion(); /** Objeto pequeno na mão. */ prop: { k: Prop; p: V; q: Qt } | null = null; private cube: { s: 'L' | 'R'; at: V; q: Qt } | null = null; private held: { k: Prop; s: 'L' | 'R' } | null = null; get gestT() { return this.gt; } headPos = v(0, 1.62, 0);
   constructor(look: Look) { this.look = look; this.rebuild(look); }
 
   /** Monta as peças escolhidas sobre um esqueleto compartilhado. */
@@ -322,6 +323,7 @@ export class Avatar {
     if (this.cube) { const c = this.cube, q = this.group.quaternion.clone().multiply(this.dq[this.i('hand' + c.s)]); this.chalkPos = this.boneWorld('hand' + c.s).add(c.at.applyQuaternion(q).multiplyScalar(this.look.height)); this.chalkQ.copy(q).multiply(c.q); }
     this.stow(I, h);
     if (I.bottle !== null && I.bottle !== undefined) this.carry(off, VESSELS[I.vessel ?? 0].grip); else this.bottlePos = null;
+    this.podPos = null; if (I.pod && !this.bottlePos && !I.aim) this.carryPod(off);
     this.prop = null; const hd = this.held as { k: Prop; s: 'L' | 'R' } | null; if (hd) { const q = this.group.quaternion.clone().multiply(this.dq[this.i('hand' + hd.s)]), U = FW.clone().applyQuaternion(q), tip = hd.k === 'petisco'; this.prop = { k: hd.k, p: this.boneWorld('hand' + hd.s).addScaledVector(A[hd.s].clone().applyQuaternion(q), (tip ? 0.15 : PALM[0]) * h).addScaledVector(BN[hd.s].clone().applyQuaternion(q), -(tip ? 0.035 : PALM[1]) * h), q: new THREE.Quaternion().setFromUnitVectors(UP, U) }; }
   }
   /** Estojo: nas costas, em diagonal, ou trazido para a frente e aberto durante o gesto. */
@@ -379,7 +381,7 @@ export class Avatar {
   private hold(s: 'L' | 'R', P: V, U: V, back: V) { const b = back.clone().addScaledVector(U, -back.dot(U)).normalize(), a = s === 'L' ? b.clone().cross(U) : U.clone().cross(b); return { T: P.clone().addScaledVector(a, -PALM[0]).addScaledVector(b, PALM[1]), H: delta(A[s], BN[s], a, b) }; }
   /** Pegar na geladeira, segurar, beber e apoiar na tabela, com a mão que não segura o taco. */
   private object(I: AvatarInput, s: 'L' | 'R', sx: number, toL: (p: V) => V, spine: (p: number, y: number, r?: number) => void, headTo: (p: number, y: number) => void, relaxed: number[][], zero: number[], hip: V) {
-    const g = I.gesture, t = this.gt, has = I.bottle !== null && I.bottle !== undefined, R = I.reach, move = (g === 'pegar' || g === 'apoiar') && !!R?.length, sit = I.state === 'sentado'; if (g === 'comer' || g === 'churras' || g === 'mexer' || g === 'catar') this.food(I, has ? (s === 'L' ? 'R' : 'L') : s, has ? -sx : sx, toL, spine, headTo, hip, has); if (!has && !move) return; if (g && HANDS.has(g)) return;
+    const g = I.gesture, t = this.gt, has = I.bottle !== null && I.bottle !== undefined, R = I.reach, move = (g === 'pegar' || g === 'apoiar') && !!R?.length, sit = I.state === 'sentado'; if (g === 'comer' || g === 'churras' || g === 'mexer' || g === 'catar') this.food(I, has ? (s === 'L' ? 'R' : 'L') : s, has ? -sx : sx, toL, spine, headTo, hip, has); if (I.pod && !has) { if (!(g && HANDS.has(g))) this.vape(I, s, sx, toL, spine, headTo, zero, hip); return; } if (!has && !move) return; if (g && HANDS.has(g)) return;
     const h = this.look.height, K = VESSELS[I.vessel ?? 0], cup = K.h < 0.13, wrap = [[0.55, 0.5, 0.35], [0.72, 0.95, 0.6], [0.76, 0.98, 0.6], [0.8, 1.0, 0.62], [0.82, 1.0, 0.65]], hips = (p: number, y = 0) => { this.P[this.i('hips')].copy(hip); spine(p, y); };
     const w = g === 'beber' ? ease(t, 0, 0.75) * (1 - ease(t, 2.1, 2.8)) : 0, reach = move ? (g === 'pegar' ? ease(t, 0, 0.42) * (1 - ease(t, 1.3, 2.0)) : ease(t, 0, 0.5) * (1 - ease(t, 0.65, 1.15))) : 0;
     if (move && !sit) { hips(0.03 + reach * (g === 'apoiar' ? 0.34 : 0.2), -sx * reach * 0.3); headTo(0.2 * reach + I.pitch * (1 - reach), 0); }
@@ -397,10 +399,27 @@ export class Avatar {
   }
   /** Garrafa presa à palma, a partir da mão já suavizada. */
   private carry(s: 'L' | 'R', grip: number) { const q = this.group.quaternion.clone().multiply(this.dq[this.i('hand' + s)]), h = this.look.height, U = FW.clone().applyQuaternion(q), P = this.boneWorld('hand' + s).addScaledVector(A[s].clone().applyQuaternion(q), PALM[0] * h).addScaledVector(BN[s].clone().applyQuaternion(q), -PALM[1] * h); this.bottlePos = P.addScaledVector(U, -grip); this.bottleQ.setFromUnitVectors(UP, U); }
+  /** Com o pod na mão: descansa ao lado do peito, vai à boca para tragar, desce no sopro, alcança a tabela. */
+  private vape(I: AvatarInput, s: 'L' | 'R', sx: number, toL: (p: V) => V, spine: (p: number, y: number, r?: number) => void, headTo: (p: number, y: number) => void, zero: number[], hip: V) {
+    const g = I.gesture, t = this.gt, sit = I.state === 'sentado', reach = g === 'apoiar' && I.reach?.length && !sit ? ease(t, 0, 0.5) * (1 - ease(t, 0.65, 1.15)) : 0, m = g === 'tragar' ? ease(t, 0, 0.36) : g === 'baforar' ? 1 - ease(t, 0.02, 0.42) : g === 'tossir' ? 1 - ease(t, 0, 0.25) : 0;
+    if (reach) { this.P[this.i('hips')].copy(hip); spine(0.03 + reach * 0.34, -sx * reach * 0.3); headTo(0.2 * reach + I.pitch * (1 - reach), 0); }
+    if (g === 'tossir') { const c = Math.exp(-((t % 0.27) * 9)) * (1 - ease(t, 1, 1.4)); this.P[this.i('hips')].copy(hip); if (!sit) spine(0.10 + 0.16 * c, 0); headTo(0.22 + 0.2 * c, 0); } else if (g === 'baforar') headTo(I.pitch - 0.10 * ease(t, 0.05, 0.3) * (1 - ease(t, 1.1, 1.6)), 0);
+    const put = (P: V, U: V, back: V) => { const b = back.addScaledVector(U, -back.dot(U)).normalize(), a = s === 'L' ? b.clone().cross(U) : U.clone().cross(b); return { T: P.addScaledVector(U, -POD_UP).addScaledVector(a, -POD_PALM[0]).addScaledVector(b, POD_PALM[1]), H: delta(A[s], BN[s], a, b) }; };
+    const { T, H } = put(sit ? v(sx * 0.19, hip.y + 0.29, 0.31) : v(sx * 0.17, 1.30 - I.crouch * 0.40, 0.40), v(-sx * 0.20, 1, -0.10).normalize(), v(sx, 0, 0.1));
+    if (reach) { const o = put(toL(I.reach![0]).add(v(0, 0.045, 0)), v(-sx * 0.25, 0.25, 1).normalize(), v(sx * 0.5, 1, 0)); T.lerp(o.T, reach); H.slerp(o.H, reach); }
+    if (m > 0) { const U = v(-sx * 0.42, 0.30, -0.86).normalize(), o = put(this.at('head').clone().add(v(0, 0.010, 0.122).applyQuaternion(this.tq[this.i('head')])).addScaledVector(U, -POD.top), U, v(sx, -0.55, 0.35)); T.lerp(o.T, m); H.slerp(o.H, m); }
+    this.arm(s, T, H, v(sx * 0.8, -1, -0.35)); this.fingers(s, H, [[0.30, 0.55, 0.45], [0.80, 1.20, 0.75], [0.95, 1.30, 0.80], [1.05, 1.35, 0.85], [1.10, 1.35, 0.85]], zero);
+  }
+  /** Pod preso entre os dedos e a palma, a partir da mão já suavizada. A janelinha fica virada para fora da palma. */
+  private carryPod(s: 'L' | 'R') { const q = this.group.quaternion.clone().multiply(this.dq[this.i('hand' + s)]), h = this.look.height, U = FW.clone().applyQuaternion(q), Z = BN[s].clone().applyQuaternion(q).negate(); Z.addScaledVector(U, -Z.dot(U)).normalize(); this.podPos = this.boneWorld('hand' + s).addScaledVector(A[s].clone().applyQuaternion(q), POD_PALM[0] * h).addScaledVector(Z, POD_PALM[1] * h).addScaledVector(U, POD_UP * h); this.podQ.setFromRotationMatrix(_m.makeBasis(U.clone().cross(Z), U, Z)); }
+  /** Boca no mundo, para a fumaça sair dela. */
+  mouth() { return v(0, 0.010, 0.125).multiplyScalar(this.look.height).applyQuaternion(this.group.quaternion.clone().multiply(this.dq[this.i('head')])).add(this.boneWorld('head')); }
   boneWorld(n: string) { return this.bones[this.i(n)].getWorldPosition(v()); }
 }
 const CUE = 1.47, CUE_GRIP = 1.0;
 /** Do punho ao centro da pegada: ao longo dos dedos e para fora da palma. */
 const PALM = [0.082, 0.046];
+/** O mesmo para o pod, que é fino, e quanto ele sobra para cima da mão. */
+const POD_PALM = [0.088, 0.026], POD_UP = 0.026;
 export const avatarReady = () => !!rig;
 export const specOf = (id: 'pool9' | 'snooker12') => TABLES[id];
